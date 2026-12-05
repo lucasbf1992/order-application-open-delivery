@@ -40,7 +40,6 @@ def build_request(command: str, settings: Settings) -> tuple[str, str, dict[str,
             "name": _env("NOME"),
             "getMerchantURL": _env("URL"),
             "apiKey": settings.merchant_api_key or None,
-            "ordersWebhookURL": _env("WEBHOOK"),
         }
         return "POST", "/sim/merchants", {"json": _compact(body)}
     if command == "cardapio":
@@ -63,9 +62,12 @@ def build_request(command: str, settings: Settings) -> tuple[str, str, dict[str,
 
 def render(data: dict[str, Any]) -> str:
     lines = [f"AVISO: {warning}" for warning in data.get("warnings", [])]
-    if "clientId" in data:
-        lines.append("Configure no seu sistema:")
+    if "X-App-Id" in data:
+        lines.append("Loja criada (o hub usa a credencial OA_CLIENT_ID/OA_CLIENT_SECRET do .env):")
         lines += [f"  {key}: {value}" for key, value in data.items()]
+    if "merchant" in data:
+        store = data["merchant"]
+        lines.append(f"Loja: {store['merchantId']}  {store['name']}")
     if "lastRead" in data:
         lines.append(f"Leitura do cardápio: {data['status']} em {data['lastRead']}")
         lines += [data["moreInfo"]] if data.get("moreInfo") else []
@@ -79,7 +81,8 @@ def render(data: dict[str, Any]) -> str:
             f"  cancelamento pendente ({item['cancelPending']})" if item["cancelPending"] else ""
         )
         lines.append(
-            f"#{item['displayId']}  {item['id']}  {item['type']:<8}  {item['status']:<16}"
+            f"#{item['displayId']}  {item['id']}  loja {item['merchantId']}"
+            f"  {item['type']:<8}  {item['status']:<16}"
             f"  último: {item['lastEvent']}  R$ {item['total']:.2f}{pending}"
         )
     for item in data.get("events", []):

@@ -1,13 +1,14 @@
 """Cadastro do merchant e leitura do cardápio no Software Service (GET /v1/merchant)."""
 
 import json
-import secrets
+import random
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from oa import spec
@@ -20,6 +21,23 @@ from oa.schemas import MerchantAPIInfo, MerchantUpdate
 MAX_TTL = 86400
 
 
+def _new(
+    merchant_id: str, name: str | None, get_merchant_url: str | None, api_key: str | None
+) -> Merchant:
+    if not 36 <= len(merchant_id) <= 100:
+        raise BadRequest("merchantId deve ter de 36 a 100 caracteres (regra da spec)")
+    if not (merchant_id.isascii() and merchant_id.isprintable()):
+        # O id vai no cabeçalho X-App-MerchantId, que não aceita acentos.
+        raise BadRequest("merchantId não pode ter acentos nem caracteres especiais fora do ASCII")
+    return Merchant(
+        id=merchant_id,
+        ordering_app_merchant_id=str(uuid.uuid4()),
+        name=name or "Merchant de teste",
+        get_merchant_url=get_merchant_url,
+        api_key=api_key,
+    )
+
+
 async def create(
     session: AsyncSession,
     *,
@@ -27,57 +45,73 @@ async def create(
     name: str | None,
     get_merchant_url: str | None,
     api_key: str | None,
-    orders_webhook_url: str | None,
 ) -> Merchant:
-    merchant_id = merchant_id or str(uuid.uuid4())
-    if not 36 <= len(merchant_id) <= 100:
-        raise BadRequest("merchantId deve ter de 36 a 100 caracteres (regra da spec)")
-    if not (merchant_id.isascii() and merchant_id.isprintable()):
-        # O id vai no cabeçalho X-App-MerchantId, que não aceita acentos.
-        raise BadRequest("merchantId não pode ter acentos nem caracteres especiais fora do ASCII")
-    if await session.get(Merchant, merchant_id):
-        raise BadRequest(f"Merchant {merchant_id} já existe")
-    merchant = Merchant(
-        id=merchant_id,
-        ordering_app_merchant_id=str(uuid.uuid4()),
-        name=name or "Merchant de teste",
-        client_id=str(uuid.uuid4()),
-        client_secret=secrets.token_urlsafe(32),
-        get_merchant_url=get_merchant_url,
-        api_key=api_key,
-        orders_webhook_url=orders_webhook_url,
-    )
+    merchant = _new(merchant_id or str(uuid.uuid4()), name, get_merchant_url, api_key)
+    if await session.get(Merchant, merchant.id):
+        raise BadRequest(f"Merchant {merchant.id} já existe")
     session.add(merchant)
     await session.commit()
     return merchant
 
 
-async def find(session: AsyncSession, merchant_id: str | None) -> Merchant:
-    """Merchant usado pelo simulador; o id é opcional quando só existe um."""
+async def get(session: AsyncSession, merchant_id: str) -> Merchant:
+    if merchant := await session.get(Merchant, merchant_id):
+        return merchant
+    raise NotFound(f"Merchant {merchant_id} não encontrado")
+
+
+async def get_or_create(session: AsyncSession, merchant_id: str) -> Merchant:
+    if merchant := await session.get(Merchant, merchant_id):
+        return merchant
+    merchant = _new(merchant_id, None, None, None)
+    session.add(merchant)
+    try:
+        await session.commit()
+    except IntegrityError:
+        # Outro onboarding da mesma loja chegou primeiro.
+        await session.rollback()
+        return await get(session, merchant_id)
+    return merchant
+
+
+async def find(session: AsyncSession, merchant_id: str | None, hint: str = "MERCHANT=") -> Merchant:
+    """Loja indicada; o id é opcional quando só existe uma."""
     if merchant_id:
-        if merchant := await session.get(Merchant, merchant_id):
-            return merchant
-        raise NotFound(f"Merchant {merchant_id} não encontrado")
-    found = list(await session.scalars(select(Merchant).limit(2)))
-    if not found:
-        raise NotFound("Nenhum merchant cadastrado: rode `make merchant`")
+        return await get(session, merchant_id)
+    found = await _all(session)
     if len(found) > 1:
-        raise BadRequest("Há mais de um merchant: informe MERCHANT=<id>")
+        raise BadRequest(f"Há mais de uma loja: informe {hint}<id>")
     return found[0]
+
+
+async def pick(session: AsyncSession, merchant_id: str | None) -> Merchant:
+    """Loja que recebe pedidos: a indicada ou uma sorteada."""
+    if merchant_id:
+        return await get(session, merchant_id)
+    return random.choice(await _all(session))
+
+
+async def _all(session: AsyncSession) -> list[Merchant]:
+    if found := list(await session.scalars(select(Merchant))):
+        return found
+    raise NotFound("Nenhuma loja: rode `make merchant` ou faça o merchantOnboarding pelo hub")
 
 
 async def onboard(session: AsyncSession, merchant: Merchant, info: MerchantAPIInfo) -> bool:
     """Grava os dados enviados pelo SS. Devolve True no primeiro cadastro."""
-    first = not merchant.onboarded
+    # UPDATE condicional: entre onboardings simultâneos, só um é o primeiro.
+    claimed = await session.execute(
+        update(Merchant)
+        .where(Merchant.id == merchant.id, Merchant.onboarded.is_(False))
+        .values(onboarded=True)
+    )
     if info.getMerchantURL:
         # A7: baseURL é a URL completa do endpoint.
         merchant.get_merchant_url = str(info.getMerchantURL.baseURL)
         merchant.api_key = info.getMerchantURL.apiKey
-    if info.ordersWebhookURL:
-        merchant.orders_webhook_url = str(info.ordersWebhookURL)
-    merchant.onboarded = True
+    # D3: ordersWebhookURL é ignorado; o webhook é o de OA_WEBHOOK_URL.
     await session.commit()
-    return first
+    return claimed.rowcount == 1
 
 
 def api_info(merchant: Merchant) -> dict[str, Any]:
@@ -86,8 +120,6 @@ def api_info(merchant: Merchant) -> dict[str, Any]:
         info["getMerchantURL"] = {"baseURL": merchant.get_merchant_url}
         if merchant.api_key:
             info["getMerchantURL"]["apiKey"] = merchant.api_key
-    if merchant.orders_webhook_url:
-        info["ordersWebhookURL"] = merchant.orders_webhook_url
     return info
 
 

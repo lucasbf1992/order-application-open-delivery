@@ -12,11 +12,18 @@ from oa.services import order_factory, webhook
 MERCHANT_ID = str(uuid.uuid4())
 MENU_URL = "http://ss.test/v1/merchant"
 WEBHOOK_URL = "http://ss.test/v1/newEvent"
+CREDENTIALS = {"client_id": "hub", "client_secret": "segredo-do-hub"}
 
 
 @pytest.fixture
 def settings(tmp_path):
-    return Settings(_env_file=None, db_path=str(tmp_path / "oa.sqlite"), merchant_api_key=None)
+    return Settings(
+        _env_file=None,
+        db_path=str(tmp_path / "oa.sqlite"),
+        merchant_api_key=None,
+        webhook_url=None,
+        **CREDENTIALS,
+    )
 
 
 @pytest.fixture
@@ -49,19 +56,19 @@ async def client(app):
         yield http
 
 
+async def token(client):
+    """Cabeçalho Authorization obtido com a credencial do hub."""
+    form = CREDENTIALS | {"grant_type": "client_credentials"}
+    response = await client.post("/oauth/token", data=form)
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
 async def register(client, merchant_id=MERCHANT_ID, **extra):
-    """Cria o merchant e devolve (credenciais, cabeçalho Authorization)."""
+    """Cria a loja e devolve (dados da loja, cabeçalho Authorization)."""
     created = await client.post("/sim/merchants", json={"merchantId": merchant_id, **extra})
     assert created.status_code == 201, created.text
-    credentials = created.json()
-    form = {
-        "client_id": credentials["clientId"],
-        "client_secret": credentials["clientSecret"],
-        "grant_type": "client_credentials",
-    }
-    token = await client.post("/oauth/token", data=form)
-    assert token.status_code == 200, token.text
-    return credentials, {"Authorization": f"Bearer {token.json()['access_token']}"}
+    return created.json(), await token(client)
 
 
 @pytest.fixture

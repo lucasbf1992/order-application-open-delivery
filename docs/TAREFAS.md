@@ -62,6 +62,19 @@ nenhuma interface sem justificativa). Referências: [ARQUITETURA.md](ARQUITETURA
 | T31 | `auto.py`: avanço automático (§11), `make auto` | desligado não faz nada; ligado conclui após entregue, nunca chama ação do SS e não toca em cancelamento (Q5) | H10 |
 | T32 | README: roteiro para testar qualquer SS (o que configurar de cada lado), comandos, A5 e Q1; checagem de independência de outros projetos | roteiro executado do zero numa pasta limpa | H11 |
 
+## Fase 5 – Modo hub (H12, requisito do usuário)
+
+Desenho em [DISCOVERY-autenticacao.md](DISCOVERY-autenticacao.md), seção "Requisitos do usuário: modo hub".
+Implementadas no branch `feat/modo-hub`; falta revisão, QA e conferência do PO.
+
+| # | Tarefa | Pronto quando | Hist. |
+|---|---|---|---|
+| T33 | Credencial única: `OA_CLIENT_ID`, `OA_CLIENT_SECRET` (ausentes ou vazias usam o padrão); `/oauth/token` valida contra elas; tabela `tokens` sem `merchant_id`; colunas de credencial saem de `merchants` | token obtido com a credencial do `.env`; errada → 401 | H12 |
+| T34 | Sem escopo por loja: polling e ack de todas as lojas (filtro opcional `x-polling-merchants`), pedido e ações de qualquer loja, `merchantStatus` de qualquer loja | testes com duas lojas: um token vê eventos e pedidos das duas | H12 |
+| T35 | Loja como dado: onboarding cria a loja se não existir; `make merchant` só cria a loja (sem credencial); `menuUpdated` usa `?merchantId=` (D2), opcional quando há uma loja só | loja criada pelo onboarding recebe pedido | H12 |
+| T36 | Webhook único: sempre `OA_WEBHOOK_URL`, assinado com `OA_CLIENT_SECRET`, `X-App-MerchantId` da loja do evento; `ordersWebhookURL` do onboarding é ignorado | teste confere URL, cabeçalho e assinatura para eventos de duas lojas | H12 |
+| T37 | Ajustar testes de isolamento antigos (H1, H4, H6) aos novos critérios; README e `.env.example` com o roteiro do hub e os desvios D1–D3 | `make test` e `make lint` verdes; roteiro executado do zero | H12 |
+
 ## Depois do MVP (não estimado)
 
 `validateCode`, `tracking`, `PATCH /details`, `/v1/versions/orderingApp` (A10), pedido `ONDEMAND` +

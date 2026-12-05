@@ -56,8 +56,13 @@ def add(
     return event
 
 
-async def poll(session: AsyncSession, merchant_id: str, types: set[str]) -> list[dict[str, Any]]:
-    pending = (Event.merchant_id == merchant_id, Event.acked_at.is_(None))
+async def poll(
+    session: AsyncSession, merchant_ids: set[str], types: set[str]
+) -> list[dict[str, Any]]:
+    """Eventos sem ack de todas as lojas, ou só das pedidas em `merchant_ids`."""
+    pending = [Event.acked_at.is_(None)]
+    if merchant_ids:
+        pending.append(Event.merchant_id.in_(merchant_ids))
     query = select(Event).where(*pending)
     if types:
         # A5: a spec manda confirmar automaticamente os tipos não pedidos.
@@ -72,13 +77,13 @@ async def poll(session: AsyncSession, merchant_id: str, types: set[str]) -> list
     return [event.payload for event in found]
 
 
-async def acknowledge(session: AsyncSession, merchant_id: str, acks: list[AckEvent]) -> int:
+async def acknowledge(session: AsyncSession, acks: list[AckEvent]) -> int:
     """Marca os eventos como confirmados e devolve quantos ids foram ignorados (A9)."""
     ids = {str(ack.id) for ack in acks}
-    mine = (Event.merchant_id == merchant_id, Event.event_id.in_(ids))
-    known = len(list(await session.scalars(select(Event.seq).where(*mine))))
+    acked = Event.event_id.in_(ids)
+    known = len(list(await session.scalars(select(Event.seq).where(acked))))
     await session.execute(
-        update(Event).where(*mine, Event.acked_at.is_(None)).values(acked_at=timestamp())
+        update(Event).where(acked, Event.acked_at.is_(None)).values(acked_at=timestamp())
     )
     await session.commit()
     return len(ids) - known

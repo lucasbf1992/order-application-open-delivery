@@ -17,12 +17,10 @@ EXAMPLE_WARNING = "Sem cardápio válido do merchant: pedido gerado com o cardá
 STALE_WARNING = "A releitura do cardápio falhou: usando o último cardápio válido"
 
 
-async def get(session: AsyncSession, order_id: str, merchant_id: str) -> Order:
-    order = await session.get(Order, order_id)
-    if order is None or order.merchant_id != merchant_id:
-        # Não revela a existência de pedido de outro merchant.
-        raise NotFound("Pedido não encontrado")
-    return order
+async def get(session: AsyncSession, order_id: str) -> Order:
+    if order := await session.get(Order, order_id):
+        return order
+    raise NotFound("Pedido não encontrado")
 
 
 async def find(session: AsyncSession, reference: str | None) -> Order:

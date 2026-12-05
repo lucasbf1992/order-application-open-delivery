@@ -7,14 +7,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from oa.api.deps import Ctx, Session
-from oa.errors import Forbidden
+from oa.api.network import require_local
 from oa.models import Event, Merchant, Order, ReceivedBody, WebhookDelivery
 from oa.services import merchants, orders
 
 
 def local_only(request: Request) -> None:
-    if request.client is None or request.client.host not in ("127.0.0.1", "::1"):
-        raise Forbidden("O simulador só aceita chamadas desta máquina")
+    require_local(request, "O simulador só aceita chamadas desta máquina")
 
 
 router = APIRouter(
@@ -27,7 +26,6 @@ class NewMerchant(BaseModel):
     name: str | None = None
     getMerchantURL: str | None = None
     apiKey: str | None = None
-    ordersWebhookURL: str | None = None
 
 
 class MerchantRef(BaseModel):
@@ -65,14 +63,8 @@ async def new_merchant(body: NewMerchant, context: Ctx, session: Session) -> dic
         name=body.name,
         get_merchant_url=body.getMerchantURL,
         api_key=body.apiKey or context.settings.merchant_api_key,
-        orders_webhook_url=body.ordersWebhookURL,
     )
-    return {
-        "merchantId": merchant.id,
-        "clientId": merchant.client_id,
-        "clientSecret": merchant.client_secret,
-        "X-App-Id": context.app_id,
-    }
+    return {"merchantId": merchant.id, "X-App-Id": context.app_id}
 
 
 @router.post("/cardapio")
@@ -86,7 +78,7 @@ async def read_menu(body: MerchantRef, context: Ctx, session: Session) -> dict[s
 
 @router.post("/pedidos", status_code=201)
 async def new_orders(body: NewOrders, context: Ctx, session: Session) -> dict[str, Any]:
-    merchant = await merchants.find(session, body.merchantId)
+    merchant = await merchants.pick(session, body.merchantId)
     created, warning = await orders.create_batch(
         context,
         session,
@@ -97,6 +89,7 @@ async def new_orders(body: NewOrders, context: Ctx, session: Session) -> dict[st
         payment=body.payment,
     )
     return {
+        "merchant": {"merchantId": merchant.id, "name": created[0].payload["merchant"]["name"]},
         "orders": [_summary(order) for order in created],
         "warnings": [warning] if warning else [],
     }
@@ -132,6 +125,7 @@ async def status(session: Session, order: str | None = None) -> dict[str, Any]:
 def _summary(order: Order) -> dict[str, Any]:
     return {
         "id": order.id,
+        "merchantId": order.merchant_id,
         "displayId": order.display_id,
         "type": order.type,
         "status": order.status,
