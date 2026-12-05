@@ -57,6 +57,8 @@ Credencial
 - Credencial errada ou rota protegida sem token válido devolve 401.
 - Enquanto o segredo em uso for o padrão público, `/oauth/token` e as rotas protegidas (inclusive onboarding) só aceitam chamadas da própria máquina; remoto recebe 403 com mensagem clara. Com segredo definido pelo usuário, o acesso pela rede é permitido. `X-Forwarded-For` não conta.
 - Ainda com o segredo padrão, todas as rotas (inclusive o simulador usado pelo `make`) só aceitam o cabeçalho `Host` `localhost`, `127.0.0.1` ou `[::1]`, com ou sem porta; os demais recebem 403 com mensagem clara (proteção contra DNS rebinding). Com segredo definido pelo usuário, qualquer `Host` é aceito.
+- Ao mudar `OA_CLIENT_ID` ou `OA_CLIENT_SECRET` e subir a API de novo, os tokens emitidos antes passam a dar 401, mesmo que depois se volte à credencial antiga. Reiniciar sem mudar a credencial mantém os tokens. O banco e o log não guardam segredo nem token em texto.
+- Banco da versão anterior com as mesmas tabelas continua servindo, sem `make reset`; na primeira subida os tokens antigos deixam de valer.
 - Onboardings simultâneos da mesma loja: exatamente um responde 201.
 - Sem `OA_CLIENT_ID` e/ou `OA_CLIENT_SECRET` (ausentes ou vazias), a API sobe com os padrões `hub-local` e `hub-local-secret` e avisa no log que está usando padrão, sem imprimir segredo definido pelo usuário; valor definido sempre prevalece.
 - As demais configurações seguem a mesma regra (variável vazia usa o padrão); `OA_WEBHOOK_URL` e `OA_MERCHANT_API_KEY` não têm padrão: vazias significam sem webhook e sem API key.
@@ -65,6 +67,7 @@ Lojas
 - `merchantOnboarding` com id válido ainda desconhecido cria a loja, sem duplicar se repetido; `make merchant` cria loja sem gerar credencial.
 - Cada loja mantém o próprio cardápio; sem cardápio válido, usa o de exemplo e avisa.
 - `make pedido MERCHANT=<id>` gera para a loja indicada; id desconhecido dá mensagem clara. Sem `MERCHANT` e com várias lojas, uma é sorteada e mostrada.
+- `make pedido`/`make pedidos` sem `MERCHANT` sorteiam só entre lojas abertas (`AVAILABLE`); com todas fechadas, a mensagem diz isso. Com `MERCHANT` de loja fechada, a mensagem identifica a loja.
 - Sem nenhuma loja, `make pedido` explica como criar uma.
 - `menuUpdated` usa `?merchantId=`; só é dispensável quando há uma única loja, e com várias e sem o parâmetro é recusado.
 

@@ -26,12 +26,13 @@ AllowedOrigin = Depends(allowed_origin)
 
 async def authenticated(
     _origin: Annotated[None, AllowedOrigin],
+    context: Ctx,
     session: Session,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> None:
     if credentials is None:
         raise Unauthorized("Token ausente")
-    await tokens.verify(session, credentials.credentials)
+    await tokens.verify(session, context.token_key, credentials.credentials)
 
 
 RequiresToken = Depends(authenticated)

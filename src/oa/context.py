@@ -17,6 +17,7 @@ class Context:
     client: httpx.AsyncClient
     webhooks: WebhookSender
     app_id: str
+    token_key: bytes
 
 
 def get_context(request: Request) -> Context:

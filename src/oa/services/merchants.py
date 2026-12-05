@@ -84,11 +84,12 @@ async def find(session: AsyncSession, merchant_id: str | None, hint: str = "MERC
     return found[0]
 
 
-async def pick(session: AsyncSession, merchant_id: str | None) -> Merchant:
-    """Loja que recebe pedidos: a indicada ou uma sorteada."""
+async def candidates(session: AsyncSession, merchant_id: str | None) -> list[Merchant]:
+    """Lojas que podem receber pedidos: a indicada, ou as abertas em ordem sorteada."""
     if merchant_id:
-        return await get(session, merchant_id)
-    return random.choice(await _all(session))
+        return [await get(session, merchant_id)]
+    found = [item for item in await _all(session) if item.status == "AVAILABLE"]
+    return random.sample(found, len(found))
 
 
 async def _all(session: AsyncSession) -> list[Merchant]:

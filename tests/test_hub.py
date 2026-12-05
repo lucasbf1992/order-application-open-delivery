@@ -2,11 +2,13 @@
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import os
 import sqlite3
 import subprocess
 import sys
+import time
 import uuid
 
 import httpx
@@ -247,6 +249,65 @@ async def test_order_store_is_drawn_and_shown(client, stores):
     assert seen == {MERCHANT_ID, OTHER_ID}
 
 
+async def set_status(client, auth, merchant_id, status):
+    url = f"/v1/menuUpdated?merchantId={merchant_id}"
+    response = await client.post(url, headers=auth, json={"merchantStatus": status})
+    assert response.status_code == 204, response.text
+
+
+@pytest.mark.parametrize("quantity", [1, 3])
+async def test_draw_only_picks_open_stores(client, stores, quantity):
+    auth, _, _ = stores
+    await set_status(client, auth, OTHER_ID, "UNAVAILABLE")
+
+    results = [await client.post("/sim/pedidos", json={"quantity": quantity}) for _ in range(30)]
+
+    assert {r.status_code for r in results} == {201}
+    assert {r.json()["merchant"]["merchantId"] for r in results} == {MERCHANT_ID}
+
+    await set_status(client, auth, OTHER_ID, "AVAILABLE")
+    drawn = set()
+    for _ in range(30):
+        drawn.add((await client.post("/sim/pedidos", json={})).json()["merchant"]["merchantId"])
+    assert drawn == {MERCHANT_ID, OTHER_ID}
+
+
+async def test_draw_with_every_store_closed_explains(client, stores):
+    auth, _, _ = stores
+    for merchant_id in (MERCHANT_ID, OTHER_ID):
+        await set_status(client, auth, merchant_id, "UNAVAILABLE")
+
+    response = await client.post("/sim/pedidos", json={"quantity": 5})
+
+    assert response.status_code == 400
+    assert "Todas as lojas estão fechadas" in response.json()["title"]
+
+
+async def test_closed_store_asked_by_id_is_named(client, stores):
+    auth, _, _ = stores
+    await set_status(client, auth, OTHER_ID, "UNAVAILABLE")
+
+    response = await client.post("/sim/pedidos", json={"merchantId": OTHER_ID})
+
+    assert response.status_code == 400
+    assert OTHER_ID in response.json()["title"]
+    assert "fechada" in response.json()["title"]
+
+
+async def test_draw_skips_a_store_closed_by_the_menu_reread(client, software_service, menu):
+    """A loja consta como aberta, mas o cardápio vencido, relido na hora, diz que fechou."""
+    software_service["menu"].respond(200, json=menu | {"TTL": 0})
+    auth, _ = await token(client), await register(client, OTHER_ID)
+    await onboard(client, auth, MERCHANT_ID)
+    software_service["menu"].respond(200, json=menu | {"TTL": 0, "status": "UNAVAILABLE"})
+    await set_status(client, auth, MERCHANT_ID, "AVAILABLE")
+
+    results = [await client.post("/sim/pedidos", json={}) for _ in range(20)]
+
+    assert {r.status_code for r in results} == {201}
+    assert {r.json()["merchant"]["merchantId"] for r in results} == {OTHER_ID}
+
+
 async def test_orders_without_stores_or_with_unknown_store_explain(client):
     empty = await client.post("/sim/pedidos", json={})
     unknown = await client.post("/sim/pedidos", json={"merchantId": OTHER_ID})
@@ -461,6 +522,95 @@ def test_connection_without_origin_is_not_local(caplog):
         network.require_local(request, "motivo")
 
     assert "desconhecida" in caplog.text
+
+
+@contextlib.asynccontextmanager
+async def restarted(tmp_path, **values):
+    """Sobe a API de novo no mesmo banco; devolve um cliente desta máquina."""
+    async with running(tmp_path, **values) as from_ip, from_ip("127.0.0.1") as http:
+        yield http
+
+
+async def bearer(http, secret, client_id="hub-local"):
+    issued = await http.post("/oauth/token", data=form(secret, client_id))
+    return {"Authorization": f"Bearer {issued.json()['access_token']}"}
+
+
+async def polling_status(http, headers):
+    return (await http.get("/v1/events:polling", headers=headers)).status_code
+
+
+OWN = {"client_id": "hub-local", "client_secret": "segredo-privado"}
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [OWN | {"client_secret": "outro-segredo"}, OWN | {"client_id": "outro-id"}],
+)
+async def test_changing_the_credential_revokes_tokens(clean_env, tmp_path, caplog, changed):
+    async with restarted(tmp_path, **OWN) as http:
+        old = await bearer(http, "segredo-privado")
+
+    async with restarted(tmp_path, **changed) as http:
+        new = await bearer(http, changed["client_secret"], changed["client_id"])
+        assert [await polling_status(http, h) for h in (old, new)] == [401, 204]
+
+    async with restarted(tmp_path, **OWN) as http:  # voltar atrás não revive o token
+        assert [await polling_status(http, h) for h in (old, new)] == [401, 401]
+
+    assert "A credencial mudou" in caplog.text
+    assert "segredo-privado" not in caplog.text
+    assert "outro-segredo" not in caplog.text
+
+
+async def test_token_of_the_default_secret_is_useless_from_the_network(clean_env, tmp_path):
+    async with restarted(tmp_path) as http:
+        old = await bearer(http, "hub-local-secret")
+
+    async with running(tmp_path, **OWN) as from_ip, from_ip("192.168.0.9") as remote:
+        assert await polling_status(remote, old) == 401
+
+
+@pytest.mark.parametrize("values", [{}, OWN])
+async def test_restart_with_the_same_credential_keeps_tokens(clean_env, tmp_path, caplog, values):
+    secret = values.get("client_secret", "hub-local-secret")
+    async with restarted(tmp_path, **values) as http:
+        issued = await bearer(http, secret)
+
+    for _ in range(2):
+        async with restarted(tmp_path, **values) as http:
+            assert await polling_status(http, issued) == 204
+
+    assert "A credencial mudou" not in caplog.text
+
+
+async def test_database_has_no_secret_or_token_in_clear(clean_env, tmp_path):
+    async with restarted(tmp_path, **OWN) as http:
+        issued = await bearer(http, "segredo-privado")
+
+    with contextlib.closing(sqlite3.connect(tmp_path / "rede.sqlite")) as connection:
+        dump = "\n".join(connection.iterdump())
+    assert "segredo-privado" not in dump
+    assert b"segredo-privado".hex() not in dump
+    assert issued["Authorization"].split()[1] not in dump
+
+
+async def test_database_without_token_key_asks_for_a_new_token(clean_env, tmp_path):
+    """Banco da versão anterior (mesmas tabelas, sem a chave): sobe sem make reset."""
+    token_value = "token-da-versao-anterior"
+    async with restarted(tmp_path, **OWN):
+        pass
+    with contextlib.closing(sqlite3.connect(tmp_path / "rede.sqlite")) as connection, connection:
+        connection.execute("DELETE FROM app_config WHERE key = 'token_key'")
+        connection.execute(
+            "INSERT INTO tokens VALUES (?, ?)",
+            (hashlib.sha256(token_value.encode()).hexdigest(), time.time() + 600),
+        )
+
+    db.check_schema(str(tmp_path / "rede.sqlite"))
+    async with restarted(tmp_path, **OWN) as http:
+        assert await polling_status(http, {"Authorization": f"Bearer {token_value}"}) == 401
+        assert await polling_status(http, await bearer(http, "segredo-privado")) == 204
 
 
 def old_database(path):

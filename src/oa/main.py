@@ -13,7 +13,7 @@ from oa.api.network import require_local_host
 from oa.config import Settings
 from oa.context import Context
 from oa.errors import register_error_handlers
-from oa.services import auto
+from oa.services import auto, tokens
 from oa.services.webhook import WebhookSender
 from oa.sim import routes as sim
 
@@ -39,9 +39,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await db.init_db(engine)
         sessions = async_sessionmaker(engine, expire_on_commit=False)
         app_id = await db.load_app_id(sessions)
+        token_key = await tokens.load_key(sessions, settings)
         async with httpx.AsyncClient() as client:
             webhooks = WebhookSender(sessions, client, settings, app_id)
-            context = Context(settings, sessions, client, webhooks, app_id)
+            context = Context(settings, sessions, client, webhooks, app_id, token_key)
             app.state.context = context
             stop = asyncio.Event()
             worker = asyncio.create_task(auto.run(context, stop)) if settings.auto_avanco else None
