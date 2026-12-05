@@ -1,0 +1,169 @@
+"""Cadastro do merchant e leitura do cardápio no Software Service (GET /v1/merchant)."""
+
+import json
+import secrets
+import uuid
+from datetime import datetime, timedelta
+from typing import Any
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from oa import spec
+from oa.clock import now, timestamp
+from oa.db import Sessions
+from oa.errors import BadRequest, NotFound
+from oa.models import Merchant, MerchantRead
+from oa.schemas import MerchantAPIInfo, MerchantUpdate
+
+
+async def create(
+    session: AsyncSession,
+    *,
+    merchant_id: str | None,
+    name: str | None,
+    get_merchant_url: str | None,
+    api_key: str | None,
+    orders_webhook_url: str | None,
+) -> Merchant:
+    merchant_id = merchant_id or str(uuid.uuid4())
+    if not 36 <= len(merchant_id) <= 100:
+        raise BadRequest("merchantId deve ter de 36 a 100 caracteres (regra da spec)")
+    if await session.get(Merchant, merchant_id):
+        raise BadRequest(f"Merchant {merchant_id} já existe")
+    merchant = Merchant(
+        id=merchant_id,
+        ordering_app_merchant_id=str(uuid.uuid4()),
+        name=name or "Merchant de teste",
+        client_id=str(uuid.uuid4()),
+        client_secret=secrets.token_urlsafe(32),
+        get_merchant_url=get_merchant_url,
+        api_key=api_key,
+        orders_webhook_url=orders_webhook_url,
+    )
+    session.add(merchant)
+    await session.commit()
+    return merchant
+
+
+async def find(session: AsyncSession, merchant_id: str | None) -> Merchant:
+    """Merchant usado pelo simulador; o id é opcional quando só existe um."""
+    if merchant_id:
+        if merchant := await session.get(Merchant, merchant_id):
+            return merchant
+        raise NotFound(f"Merchant {merchant_id} não encontrado")
+    found = list(await session.scalars(select(Merchant).limit(2)))
+    if not found:
+        raise NotFound("Nenhum merchant cadastrado: rode `make merchant`")
+    if len(found) > 1:
+        raise BadRequest("Há mais de um merchant: informe MERCHANT=<id>")
+    return found[0]
+
+
+async def onboard(session: AsyncSession, merchant: Merchant, info: MerchantAPIInfo) -> bool:
+    """Grava os dados enviados pelo SS. Devolve True no primeiro cadastro."""
+    first = not merchant.onboarded
+    if info.getMerchantURL:
+        # A7: baseURL é a URL completa do endpoint.
+        merchant.get_merchant_url = str(info.getMerchantURL.baseURL)
+        merchant.api_key = info.getMerchantURL.apiKey
+    if info.ordersWebhookURL:
+        merchant.orders_webhook_url = str(info.ordersWebhookURL)
+    merchant.onboarded = True
+    await session.commit()
+    return first
+
+
+def api_info(merchant: Merchant) -> dict[str, Any]:
+    info: dict[str, Any] = {"orderingAppMerchantId": merchant.ordering_app_merchant_id}
+    if merchant.get_merchant_url:
+        info["getMerchantURL"] = {"baseURL": merchant.get_merchant_url}
+        if merchant.api_key:
+            info["getMerchantURL"]["apiKey"] = merchant.api_key
+    if merchant.orders_webhook_url:
+        info["ordersWebhookURL"] = merchant.orders_webhook_url
+    return info
+
+
+async def apply_update(session: AsyncSession, merchant: Merchant, update: MerchantUpdate) -> bool:
+    """menuUpdated. Devolve True quando é preciso reler o cardápio."""
+    if update.merchantStatus:
+        merchant.status = update.merchantStatus
+        await session.commit()
+    # No MVP a atualização parcial relê o merchant inteiro.
+    return bool(update.entityType) or not update.merchantStatus
+
+
+async def read_menu(
+    sessions: Sessions, client: httpx.AsyncClient, merchant_id: str, timeout: float
+) -> MerchantRead:
+    """Lê GET /v1/merchant, valida contra a spec e registra o resultado."""
+    async with sessions() as session:
+        merchant = await session.get_one(Merchant, merchant_id)
+        if not merchant.get_merchant_url:
+            raise BadRequest("Merchant sem URL de GET /v1/merchant")
+        read = MerchantRead(merchant_id=merchant_id)
+        session.add(read)
+        await session.commit()
+        payload, failure = await _fetch(client, merchant, timeout)
+        read.last_read = timestamp()
+        read.status = "FAIL" if failure else "SUCCESS"
+        read.more_info = failure
+        if payload:
+            read.payload = payload
+            read.ttl = payload["TTL"]
+            merchant.status = payload["status"]
+        await session.commit()
+        return read
+
+
+async def _fetch(
+    client: httpx.AsyncClient, merchant: Merchant, timeout: float
+) -> tuple[dict[str, Any] | None, str | None]:
+    headers = {"X-API-KEY": merchant.api_key} if merchant.api_key else {}
+    try:
+        response = await client.get(merchant.get_merchant_url, headers=headers, timeout=timeout)
+    except (httpx.HTTPError, httpx.InvalidURL) as error:
+        return None, f"Falha ao chamar o Software Service: {type(error).__name__} {error}"
+    if response.status_code != 200:
+        return None, f"Software Service respondeu HTTP {response.status_code}"
+    try:
+        payload = response.json()
+    except json.JSONDecodeError:
+        return None, "A resposta não é um JSON"
+    if problems := spec.errors("Merchant", payload):
+        return None, f"Cardápio fora da spec: {'; '.join(problems)}"
+    if payload["id"] != merchant.id:
+        return None, f"O cardápio é de outro merchant (id {payload['id']})"
+    return payload, None
+
+
+async def latest_read(session: AsyncSession, merchant_id: str) -> MerchantRead | None:
+    return await _latest(session, MerchantRead.merchant_id == merchant_id)
+
+
+async def current_menu(session: AsyncSession, merchant_id: str) -> MerchantRead | None:
+    """Última leitura bem-sucedida: é o cardápio em uso (Q4)."""
+    return await _latest(
+        session, MerchantRead.merchant_id == merchant_id, MerchantRead.status == "SUCCESS"
+    )
+
+
+async def _latest(session: AsyncSession, *conditions: Any) -> MerchantRead | None:
+    query = select(MerchantRead).where(*conditions).order_by(MerchantRead.id.desc()).limit(1)
+    return await session.scalar(query)
+
+
+def expired(read: MerchantRead) -> bool:
+    return now() >= datetime.fromisoformat(read.last_read) + timedelta(seconds=read.ttl or 0)
+
+
+async def status(session: AsyncSession, merchant_id: str) -> dict[str, Any]:
+    read = await latest_read(session, merchant_id)
+    if read is None:
+        raise NotFound("O cardápio deste merchant ainda não foi lido")
+    result = {"lastRead": read.last_read, "status": read.status}
+    if read.more_info:
+        result["moreInfo"] = read.more_info
+    return result
