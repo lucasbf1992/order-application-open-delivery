@@ -91,6 +91,18 @@ class Event(Base):
     acked_at: Mapped[str | None]
 
 
+class ReceivedBody(Base):
+    """Corpo enviado pelo Software Service numa ação aceita."""
+
+    __tablename__ = "received_bodies"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), index=True)
+    action: Mapped[str]
+    body: Mapped[dict[str, Any]]
+    received_at: Mapped[str] = mapped_column(default=timestamp)
+
+
 class WebhookDelivery(Base):
     __tablename__ = "webhook_deliveries"
 

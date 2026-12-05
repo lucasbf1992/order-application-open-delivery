@@ -17,6 +17,8 @@ from oa.errors import BadRequest, NotFound
 from oa.models import Merchant, MerchantRead
 from oa.schemas import MerchantAPIInfo, MerchantUpdate
 
+MAX_TTL = 86400
+
 
 async def create(
     session: AsyncSession,
@@ -30,6 +32,9 @@ async def create(
     merchant_id = merchant_id or str(uuid.uuid4())
     if not 36 <= len(merchant_id) <= 100:
         raise BadRequest("merchantId deve ter de 36 a 100 caracteres (regra da spec)")
+    if not (merchant_id.isascii() and merchant_id.isprintable()):
+        # O id vai no cabeçalho X-App-MerchantId, que não aceita acentos.
+        raise BadRequest("merchantId não pode ter acentos nem caracteres especiais fora do ASCII")
     if await session.get(Merchant, merchant_id):
         raise BadRequest(f"Merchant {merchant_id} já existe")
     merchant = Merchant(
@@ -112,7 +117,8 @@ async def read_menu(
         read.more_info = failure
         if payload:
             read.payload = payload
-            read.ttl = payload["TTL"]
+            # A spec limita o TTL a 86400 s; valores maiores quebrariam o cálculo da validade.
+            read.ttl = min(max(payload["TTL"], 0), MAX_TTL)
             merchant.status = payload["status"]
         await session.commit()
         return read
@@ -124,7 +130,7 @@ async def _fetch(
     headers = {"X-API-KEY": merchant.api_key} if merchant.api_key else {}
     try:
         response = await client.get(merchant.get_merchant_url, headers=headers, timeout=timeout)
-    except (httpx.HTTPError, httpx.InvalidURL) as error:
+    except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as error:
         return None, f"Falha ao chamar o Software Service: {type(error).__name__} {error}"
     if response.status_code != 200:
         return None, f"Software Service respondeu HTTP {response.status_code}"

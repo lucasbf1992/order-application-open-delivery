@@ -40,7 +40,7 @@ async def confirm(
     session: Session,
     body: OrderConfirmed | None = None,
 ) -> Response:
-    return await _act(context, session, merchant, order_id, "confirm")
+    return await _act(context, session, merchant, order_id, "confirm", body)
 
 
 @router.post("/preparing", status_code=202)
@@ -72,7 +72,7 @@ async def dispatch(
     session: Session,
     body: OrderDispatched | None = None,
 ) -> Response:
-    return await _act(context, session, merchant, order_id, "dispatch")
+    return await _act(context, session, merchant, order_id, "dispatch", body)
 
 
 @router.post("/delivered", status_code=202)

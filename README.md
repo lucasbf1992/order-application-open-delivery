@@ -60,7 +60,11 @@ Deixe o `make run` aberto e use outro terminal.
 
 - **O webhook só avisa.** O evento só sai do polling com o ack, mesmo que o webhook tenha chegado.
   Descarte repetidos pelo `eventId`.
-- **Filtrar o polling por `eventType` confirma automaticamente os outros tipos** (regra da spec).
+- ⚠️ **Filtrar o polling por `eventType` confirma automaticamente os outros tipos** (regra da spec):
+  eles não voltam em consultas futuras. Para não perder eventos, consulte sem filtro.
+- Os pedidos são sempre em reais (`BRL`); cardápio em outra moeda não é tratado.
+- O que seu sistema envia em `confirm`, `dispatch` e no cancelamento aparece em
+  `make status PEDIDO=`.
 - **Ações opcionais fora do previsto são recusadas com 422**: `preparing` e `pickedUp` só em
   retirada (`TAKEOUT`); `delivered` só em entrega feita pela loja.
 - O avanço automático só conclui pedidos entregues ou retirados e marca a entrega do marketplace.

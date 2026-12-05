@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from oa.api.deps import Ctx, Session
 from oa.errors import Forbidden
-from oa.models import Event, Merchant, Order, WebhookDelivery
+from oa.models import Event, Merchant, Order, ReceivedBody, WebhookDelivery
 from oa.services import merchants, orders
 
 
@@ -87,20 +87,19 @@ async def read_menu(body: MerchantRef, context: Ctx, session: Session) -> dict[s
 @router.post("/pedidos", status_code=201)
 async def new_orders(body: NewOrders, context: Ctx, session: Session) -> dict[str, Any]:
     merchant = await merchants.find(session, body.merchantId)
-    created, warnings = [], set()
-    for _ in range(body.quantity):
-        order, warning = await orders.create(
-            context,
-            session,
-            merchant,
-            order_type=body.type,
-            delivered_by=body.deliveredBy,
-            payment=body.payment,
-        )
-        created.append(_summary(order))
-        if warning:
-            warnings.add(warning)
-    return {"orders": created, "warnings": sorted(warnings)}
+    created, warning = await orders.create_batch(
+        context,
+        session,
+        merchant,
+        quantity=body.quantity,
+        order_type=body.type,
+        delivered_by=body.deliveredBy,
+        payment=body.payment,
+    )
+    return {
+        "orders": [_summary(order) for order in created],
+        "warnings": [warning] if warning else [],
+    }
 
 
 @router.post("/acoes/{name}")
@@ -117,7 +116,11 @@ async def app_action(
 async def status(session: Session, order: str | None = None) -> dict[str, Any]:
     if order:
         found = await orders.find(session, order)
-        return {"orders": [_summary(found)], "events": await _history(session, found.id)}
+        return {
+            "orders": [_summary(found)],
+            "events": await _history(session, found.id),
+            "received": await _received(session, found.id),
+        }
     recent = await session.scalars(select(Order).order_by(Order.created_at.desc()).limit(50))
     known = await session.scalars(select(Merchant))
     return {
@@ -136,6 +139,14 @@ def _summary(order: Order) -> dict[str, Any]:
         "cancelPending": order.cancel_pending,
         "total": order.payload["total"]["orderAmount"]["value"],
     }
+
+
+async def _received(session: Session, order_id: str) -> list[dict[str, Any]]:
+    query = select(ReceivedBody).where(ReceivedBody.order_id == order_id).order_by(ReceivedBody.id)
+    return [
+        {"action": item.action, "receivedAt": item.received_at, "body": item.body}
+        for item in await session.scalars(query)
+    ]
 
 
 async def _history(session: Session, order_id: str) -> list[dict[str, Any]]:

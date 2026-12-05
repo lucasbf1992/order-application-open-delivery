@@ -1,3 +1,4 @@
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -5,6 +6,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm.exc import StaleDataError
 from starlette.exceptions import HTTPException
+
+from oa.spec import SpecViolation
+
+logger = logging.getLogger("oa.errors")
 
 
 class ApiError(Exception):
@@ -69,3 +74,8 @@ def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(StaleDataError)
     async def concurrent_change(_request: Request, _error: StaleDataError) -> JSONResponse:
         return problem(422, "O pedido foi alterado por outra ação ao mesmo tempo")
+
+    @app.exception_handler(SpecViolation)
+    async def spec_violation(request: Request, error: SpecViolation) -> JSONResponse:
+        logger.error("%s %s: %s", request.method, request.url.path, error)
+        return problem(500, str(error))

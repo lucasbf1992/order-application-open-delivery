@@ -1,0 +1,603 @@
+{
+  "lastUpdate": "2026-01-01T00:00:00.000Z",
+  "TTL": 3600,
+  "id": "b4d46ee3-e8d0-549e-9b51-c60fbad9a248",
+  "status": "AVAILABLE",
+  "basicInfo": {
+    "name": "Cantina de Exemplo",
+    "document": "12345678000195",
+    "corporateName": "Cantina de Exemplo Ltda",
+    "description": "Cardápio de exemplo para testes",
+    "averagePreparationTime": 20,
+    "minOrderValue": {
+      "value": 0,
+      "currency": "BRL"
+    },
+    "merchantType": "RESTAURANT",
+    "merchantCategories": [
+      "PIZZA",
+      "BURGERS"
+    ],
+    "address": {
+      "country": "BR",
+      "state": "BR-SP",
+      "city": "São Paulo",
+      "district": "Centro",
+      "street": "Rua de Exemplo",
+      "number": "100",
+      "postalCode": "01001000",
+      "complement": "Loja 1",
+      "latitude": -23.5505,
+      "longitude": -46.6333
+    },
+    "contactEmails": [
+      "contato@example.com"
+    ],
+    "contactPhones": {
+      "commercialNumber": "1130000000"
+    },
+    "logoImage": {
+      "URL": "https://example.com/logo.png"
+    }
+  },
+  "services": [
+    {
+      "id": "4cb92675-458e-5ae7-8e34-3c6fdc9dcf9e",
+      "status": "AVAILABLE",
+      "serviceType": "DELIVERY",
+      "menuId": "5f030bfa-19e6-5532-abd5-da0c49a82733",
+      "serviceHours": {
+        "id": "fcea89ba-bc9a-54a1-b188-5e1731c5e06f",
+        "weekHours": [
+          {
+            "dayOfWeek": [
+              "MONDAY",
+              "TUESDAY",
+              "WEDNESDAY",
+              "THURSDAY",
+              "FRIDAY",
+              "SATURDAY",
+              "SUNDAY"
+            ],
+            "timePeriods": {
+              "startTime": "00:00:00.000Z",
+              "endTime": "23:59:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0bfc25bd-0d61-5ad6-ac73-5814ea1d7829",
+      "status": "AVAILABLE",
+      "serviceType": "TAKEOUT",
+      "menuId": "5f030bfa-19e6-5532-abd5-da0c49a82733",
+      "serviceHours": {
+        "id": "b2c909d9-b375-5736-a692-9d6452eead8a",
+        "weekHours": [
+          {
+            "dayOfWeek": [
+              "MONDAY",
+              "TUESDAY",
+              "WEDNESDAY",
+              "THURSDAY",
+              "FRIDAY",
+              "SATURDAY",
+              "SUNDAY"
+            ],
+            "timePeriods": {
+              "startTime": "00:00:00.000Z",
+              "endTime": "23:59:00.000Z"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "6ab24d06-aa55-5ee6-ab69-7db9c9711ece",
+      "status": "AVAILABLE",
+      "serviceType": "INDOOR",
+      "menuId": "5f030bfa-19e6-5532-abd5-da0c49a82733",
+      "serviceHours": {
+        "id": "bf8cd58d-2308-58da-9c2c-011a4e0094f0",
+        "weekHours": [
+          {
+            "dayOfWeek": [
+              "MONDAY",
+              "TUESDAY",
+              "WEDNESDAY",
+              "THURSDAY",
+              "FRIDAY",
+              "SATURDAY",
+              "SUNDAY"
+            ],
+            "timePeriods": {
+              "startTime": "00:00:00.000Z",
+              "endTime": "23:59:00.000Z"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "menus": [
+    {
+      "id": "5f030bfa-19e6-5532-abd5-da0c49a82733",
+      "name": "Cardápio principal",
+      "externalCode": "principal",
+      "categoryId": [
+        "0c100dfd-2daa-58be-8ec6-03268c67ca2d",
+        "2bf424d2-0a76-5e66-8265-1d9010cb6827"
+      ]
+    }
+  ],
+  "categories": [
+    {
+      "id": "0c100dfd-2daa-58be-8ec6-03268c67ca2d",
+      "index": 0,
+      "name": "Pizzas e lanches",
+      "externalCode": "pratos",
+      "status": "AVAILABLE",
+      "itemOfferId": [
+        "f5fb2c71-93c3-5c7d-9ad9-015e08638de5",
+        "c4c72e35-4498-5097-9f99-857ef716763b"
+      ]
+    },
+    {
+      "id": "2bf424d2-0a76-5e66-8265-1d9010cb6827",
+      "index": 1,
+      "name": "Acompanhamentos e bebidas",
+      "externalCode": "extras",
+      "status": "AVAILABLE",
+      "itemOfferId": [
+        "03a2fbf2-3fb3-5436-ad8e-b15cb5a5540f",
+        "d261a899-b5e1-5f48-a560-b7634dbda7f5",
+        "351ca12f-c9b3-53b1-8647-16ebddad5059"
+      ]
+    }
+  ],
+  "itemOffers": [
+    {
+      "id": "f5fb2c71-93c3-5c7d-9ad9-015e08638de5",
+      "itemId": "69669dba-5ac9-5058-9799-d7eafe5cd00f",
+      "index": 0,
+      "status": "AVAILABLE",
+      "price": {
+        "value": 25.0,
+        "originalValue": 25.0,
+        "currency": "BRL"
+      },
+      "optionGroupsId": [
+        "36795673-e104-5892-9a22-db1e1e93048e",
+        "b2976c42-38ac-55b2-a3e2-dc98b5c12d5b",
+        "3f94cfbd-fc38-5a30-8f91-25fd5ce3fdec",
+        "e95282a0-37a2-5592-a849-95e9701045e5",
+        "8c18622f-d36c-53bc-832f-107b8de90b7e"
+      ]
+    },
+    {
+      "id": "c4c72e35-4498-5097-9f99-857ef716763b",
+      "itemId": "2f46b89e-883c-59ec-a7be-d60858254b0c",
+      "index": 1,
+      "status": "AVAILABLE",
+      "price": {
+        "value": 28.9,
+        "originalValue": 28.9,
+        "currency": "BRL"
+      },
+      "optionGroupsId": [
+        "48bc892e-21d4-55b4-bbf8-24f7c3c39d86",
+        "8c18622f-d36c-53bc-832f-107b8de90b7e"
+      ]
+    },
+    {
+      "id": "03a2fbf2-3fb3-5436-ad8e-b15cb5a5540f",
+      "itemId": "db0ebdf8-f981-58e7-a174-745946b3937d",
+      "index": 2,
+      "status": "AVAILABLE",
+      "price": {
+        "value": 18.5,
+        "originalValue": 18.5,
+        "currency": "BRL"
+      }
+    },
+    {
+      "id": "d261a899-b5e1-5f48-a560-b7634dbda7f5",
+      "itemId": "33c05c15-3030-56b2-b349-d7fd852f9418",
+      "index": 3,
+      "status": "AVAILABLE",
+      "price": {
+        "value": 7.0,
+        "originalValue": 7.0,
+        "currency": "BRL"
+      }
+    },
+    {
+      "id": "351ca12f-c9b3-53b1-8647-16ebddad5059",
+      "itemId": "1c0d4df7-bab6-5eaf-9824-847fbe40aefd",
+      "index": 4,
+      "status": "AVAILABLE",
+      "price": {
+        "value": 12.75,
+        "originalValue": 12.75,
+        "currency": "BRL"
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "e2c912be-b771-5e54-b20d-fa00f5178a4f",
+      "name": "Metade mussarela",
+      "description": "Metade mussarela",
+      "externalCode": "meio-mussarela",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "8b8109ff-f851-59f3-95dd-07ef784f9599",
+      "name": "Metade calabresa",
+      "description": "Metade calabresa",
+      "externalCode": "meio-calabresa",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "bf54cb40-a337-55a8-9a19-c8b3fe73bfef",
+      "name": "Metade frango",
+      "description": "Metade frango",
+      "externalCode": "meio-frango",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "fb2bc394-ed75-5ff7-a4da-683e8ed16313",
+      "name": "Metade portuguesa",
+      "description": "Metade portuguesa",
+      "externalCode": "meio-portuguesa",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "1e501c64-8390-5ac5-a312-47014f68f4be",
+      "name": "Borda de catupiry",
+      "description": "Borda de catupiry",
+      "externalCode": "borda-catupiry",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "e57c3290-633f-5aaf-b782-095b17950f89",
+      "name": "Borda de cheddar",
+      "description": "Borda de cheddar",
+      "externalCode": "borda-cheddar",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "9df41471-df76-54e6-9efa-ca2875ce70ce",
+      "name": "Massa integral",
+      "description": "Massa integral",
+      "externalCode": "massa-integral",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "5500b67f-3af5-59dc-aecc-2cd2858c5bbf",
+      "name": "Massa de fermentação longa",
+      "description": "Massa de fermentação longa",
+      "externalCode": "massa-longa",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "253281e3-aece-591d-bf90-c1d681728869",
+      "name": "Bacon",
+      "description": "Bacon",
+      "externalCode": "bacon",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "8dc0612d-f4d1-5310-9bc2-e4528337c8d0",
+      "name": "Azeitona",
+      "description": "Azeitona",
+      "externalCode": "azeitona",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "17400ab8-091b-5c92-a71a-eacb2a766781",
+      "name": "Ovo",
+      "description": "Ovo",
+      "externalCode": "ovo",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "ee69699c-d4c1-5129-8f93-5a6b0426dcad",
+      "name": "Ao ponto",
+      "description": "Ao ponto",
+      "externalCode": "ao-ponto",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "abc3c498-5516-5af5-a540-196eff4bddc0",
+      "name": "Bem passado",
+      "description": "Bem passado",
+      "externalCode": "bem-passado",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "69669dba-5ac9-5058-9799-d7eafe5cd00f",
+      "name": "Pizza meio a meio",
+      "description": "Pizza grande com dois sabores",
+      "externalCode": "pizza",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "2f46b89e-883c-59ec-a7be-d60858254b0c",
+      "name": "Hambúrguer artesanal",
+      "description": "Pão, carne de 160 g e queijo",
+      "externalCode": "burger",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "db0ebdf8-f981-58e7-a174-745946b3937d",
+      "name": "Batata frita",
+      "description": "Porção de 300 g",
+      "externalCode": "batata",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "33c05c15-3030-56b2-b349-d7fd852f9418",
+      "name": "Refrigerante lata",
+      "description": "350 ml",
+      "externalCode": "refri",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    },
+    {
+      "id": "1c0d4df7-bab6-5eaf-9824-847fbe40aefd",
+      "name": "Pudim",
+      "description": "Fatia individual",
+      "externalCode": "pudim",
+      "status": "AVAILABLE",
+      "unit": "UN"
+    }
+  ],
+  "optionGroups": [
+    {
+      "id": "36795673-e104-5892-9a22-db1e1e93048e",
+      "index": 0,
+      "name": "Primeira metade",
+      "externalCode": "sabor-1",
+      "status": "AVAILABLE",
+      "minPermitted": 1,
+      "maxPermitted": 1,
+      "priceMethod": "AVG",
+      "options": [
+        {
+          "id": "b45fb4ef-ea40-57e8-9a67-e8fe11b6464e",
+          "itemId": "e2c912be-b771-5e54-b20d-fa00f5178a4f",
+          "index": 0,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 5.0,
+            "originalValue": 5.0,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        },
+        {
+          "id": "b27a9f18-9992-5519-b458-22b8b22317c7",
+          "itemId": "8b8109ff-f851-59f3-95dd-07ef784f9599",
+          "index": 1,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 10.0,
+            "originalValue": 10.0,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        }
+      ]
+    },
+    {
+      "id": "b2976c42-38ac-55b2-a3e2-dc98b5c12d5b",
+      "index": 1,
+      "name": "Segunda metade",
+      "externalCode": "sabor-2",
+      "status": "AVAILABLE",
+      "minPermitted": 1,
+      "maxPermitted": 1,
+      "priceMethod": "AVG",
+      "options": [
+        {
+          "id": "b8a17cab-3463-5cc9-baf7-c3735cbcd5b5",
+          "itemId": "bf54cb40-a337-55a8-9a19-c8b3fe73bfef",
+          "index": 0,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 7.0,
+            "originalValue": 7.0,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        },
+        {
+          "id": "b09547dd-9932-5a1c-b656-f269b12c6b14",
+          "itemId": "fb2bc394-ed75-5ff7-a4da-683e8ed16313",
+          "index": 1,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 10.0,
+            "originalValue": 10.0,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        }
+      ]
+    },
+    {
+      "id": "3f94cfbd-fc38-5a30-8f91-25fd5ce3fdec",
+      "index": 2,
+      "name": "Borda recheada",
+      "externalCode": "borda",
+      "status": "AVAILABLE",
+      "minPermitted": 0,
+      "maxPermitted": 1,
+      "priceMethod": "MAX",
+      "options": [
+        {
+          "id": "7bb86cc6-b029-5976-b7ed-41028be6e437",
+          "itemId": "1e501c64-8390-5ac5-a312-47014f68f4be",
+          "index": 0,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 8.0,
+            "originalValue": 8.0,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        },
+        {
+          "id": "88f75b9f-e5f7-563f-981c-9019d8a4f69e",
+          "itemId": "e57c3290-633f-5aaf-b782-095b17950f89",
+          "index": 1,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 9.0,
+            "originalValue": 9.0,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        }
+      ]
+    },
+    {
+      "id": "e95282a0-37a2-5592-a849-95e9701045e5",
+      "index": 3,
+      "name": "Massa especial",
+      "externalCode": "massa",
+      "status": "AVAILABLE",
+      "minPermitted": 0,
+      "maxPermitted": 1,
+      "priceMethod": "MAX",
+      "options": [
+        {
+          "id": "7e0d6327-bfc7-545a-8202-892011b61e59",
+          "itemId": "9df41471-df76-54e6-9efa-ca2875ce70ce",
+          "index": 0,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 4.0,
+            "originalValue": 4.0,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        },
+        {
+          "id": "a735676b-4d8b-50aa-9b98-2957abead2a4",
+          "itemId": "5500b67f-3af5-59dc-aecc-2cd2858c5bbf",
+          "index": 1,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 6.0,
+            "originalValue": 6.0,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        }
+      ]
+    },
+    {
+      "id": "8c18622f-d36c-53bc-832f-107b8de90b7e",
+      "index": 4,
+      "name": "Adicionais",
+      "externalCode": "adicionais",
+      "status": "AVAILABLE",
+      "minPermitted": 0,
+      "maxPermitted": 2,
+      "priceMethod": "SUM",
+      "options": [
+        {
+          "id": "87d3cc6a-5e25-52ea-b269-d1904aa1c1a4",
+          "itemId": "253281e3-aece-591d-bf90-c1d681728869",
+          "index": 0,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 3.0,
+            "originalValue": 3.0,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        },
+        {
+          "id": "20d55eb8-2089-5972-a1fc-fe0cd636173e",
+          "itemId": "8dc0612d-f4d1-5310-9bc2-e4528337c8d0",
+          "index": 1,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 2.0,
+            "originalValue": 2.0,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        },
+        {
+          "id": "b2f7ae48-03d2-5319-8931-e5997cc8e431",
+          "itemId": "17400ab8-091b-5c92-a71a-eacb2a766781",
+          "index": 2,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 2.5,
+            "originalValue": 2.5,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        }
+      ]
+    },
+    {
+      "id": "48bc892e-21d4-55b4-bbf8-24f7c3c39d86",
+      "index": 5,
+      "name": "Ponto da carne",
+      "externalCode": "ponto",
+      "status": "AVAILABLE",
+      "minPermitted": 1,
+      "maxPermitted": 1,
+      "priceMethod": "SUM",
+      "options": [
+        {
+          "id": "40fa9c86-9f0f-5ee4-b982-9f8df6214a5c",
+          "itemId": "ee69699c-d4c1-5129-8f93-5a6b0426dcad",
+          "index": 0,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 0.0,
+            "originalValue": 0.0,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        },
+        {
+          "id": "990b1c19-0d0d-5dff-a1a4-de05aab5521e",
+          "itemId": "abc3c498-5516-5af5-a540-196eff4bddc0",
+          "index": 1,
+          "status": "AVAILABLE",
+          "price": {
+            "value": 0.0,
+            "originalValue": 0.0,
+            "currency": "BRL"
+          },
+          "maxPermitted": 1
+        }
+      ]
+    }
+  ]
+}

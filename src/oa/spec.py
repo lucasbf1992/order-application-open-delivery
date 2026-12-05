@@ -44,7 +44,11 @@ def errors(name: str, data: Any, limit: int = 5) -> list[str]:
     return found
 
 
+class SpecViolation(ValueError):
+    """Algo que a própria aplicação produziu saiu da spec."""
+
+
 def check(name: str, data: Any) -> None:
     """Garante que o que a aplicação produz segue a spec."""
     if found := errors(name, data):
-        raise ValueError(f"{name} fora da spec: {'; '.join(found)}")
+        raise SpecViolation(f"{name} fora da spec: {'; '.join(found)}")

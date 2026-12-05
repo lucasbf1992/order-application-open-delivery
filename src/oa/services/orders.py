@@ -4,13 +4,13 @@ import json
 import random
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from oa import spec
 from oa.context import Context
 from oa.errors import BadRequest, NotFound
-from oa.models import Merchant, Order
+from oa.models import Merchant, Order, ReceivedBody
 from oa.services import catalog, events, merchants, order_factory, state_machine
 
 EXAMPLE_WARNING = "Sem cardápio válido do merchant: pedido gerado com o cardápio de exemplo"
@@ -34,7 +34,7 @@ async def find(session: AsyncSession, reference: str | None) -> Order:
     if not found:
         raise NotFound(f"Pedido {reference} não encontrado")
     if len(found) > 1:
-        raise BadRequest(f"displayId {reference} existe em mais de um merchant: use o UUID")
+        raise BadRequest(f"displayId {reference} corresponde a mais de um pedido: use o UUID")
     return found[0]
 
 
@@ -43,6 +43,8 @@ async def load_menu(
 ) -> tuple[dict[str, Any], str | None]:
     """Cardápio para gerar pedidos e o aviso, se não for o atual do merchant."""
     read = await merchants.current_menu(session, merchant.id)
+    # Libera a conexão: a releitura usa outra, e o pool é limitado.
+    await session.commit()
     warning = None
     if merchant.get_merchant_url and (read is None or merchants.expired(read)):
         latest = await merchants.read_menu(
@@ -62,29 +64,67 @@ def _example_menu() -> dict[str, Any]:
     return json.loads(order_factory.EXAMPLE_PATH.read_text(encoding="utf-8"))
 
 
-async def create(
+async def create_batch(
     context: Context,
     session: AsyncSession,
     merchant: Merchant,
     *,
+    quantity: int,
     order_type: str | None,
     delivered_by: str,
     payment: str,
-) -> tuple[Order, str | None]:
+) -> tuple[list[Order], str | None]:
+    """Gera os pedidos lendo o cardápio uma única vez. Devolve também o aviso sobre ele."""
     menu, warning = await load_menu(context, session, merchant)
     if merchant.status != "AVAILABLE":
         raise BadRequest("O merchant está fechado (status UNAVAILABLE)")
-    if not order_type:
-        offered = catalog.offered_types(menu)
-        if not offered:
-            raise BadRequest("O cardápio não tem nenhum serviço disponível")
-        order_type = random.choice(offered)
-    merchant.order_count += 1
+    created = [
+        await _create(
+            context,
+            session,
+            merchant,
+            menu,
+            order_type=order_type or _random_type(menu),
+            delivered_by=delivered_by,
+            payment=payment,
+        )
+        for _ in range(quantity)
+    ]
+    return created, warning
+
+
+def _random_type(menu: dict[str, Any]) -> str:
+    if offered := catalog.offered_types(menu):
+        return random.choice(offered)
+    raise BadRequest("O cardápio não tem nenhum serviço disponível")
+
+
+async def _next_display_id(session: AsyncSession, merchant_id: str) -> str:
+    # Incremento no próprio banco: pedidos simultâneos não repetem o número.
+    query = (
+        update(Merchant)
+        .where(Merchant.id == merchant_id)
+        .values(order_count=Merchant.order_count + 1)
+        .returning(Merchant.order_count)
+    )
+    return f"{await session.scalar(query):04d}"
+
+
+async def _create(
+    context: Context,
+    session: AsyncSession,
+    merchant: Merchant,
+    menu: dict[str, Any],
+    *,
+    order_type: str,
+    delivered_by: str,
+    payment: str,
+) -> Order:
     payload = order_factory.build_order(
         menu,
         merchant_id=merchant.id,
         order_type=order_type,
-        display_id=f"{merchant.order_count:04d}",
+        display_id=await _next_display_id(session, merchant.id),
         app_id=context.app_id,
         delivered_by=delivered_by,
         payment=payment,
@@ -102,7 +142,7 @@ async def create(
     session.add(order)
     await session.flush()
     await _publish(context, session, order, "CREATED", origin="APP")
-    return order, warning
+    return order
 
 
 async def act(
@@ -116,7 +156,7 @@ async def act(
 ) -> str:
     """Executa uma ação da máquina de estados e publica o evento resultante.
 
-    `request` é o corpo de requestCancellation ou de uma negação de cancelamento.
+    `request` é o corpo recebido; o do Software Service é guardado para consulta no status.
     """
     outcome = state_machine.apply(
         action,
@@ -126,6 +166,8 @@ async def act(
         cancel_denied=order.cancel_denied,
     )
     metadata = _metadata(order, action, outcome.event_type, request)
+    if origin == "SS" and request:
+        session.add(ReceivedBody(order_id=order.id, action=action, body=request))
     if action == "requestCancellation":
         order.cancel_request = request
     elif action == "appCancelRequest":

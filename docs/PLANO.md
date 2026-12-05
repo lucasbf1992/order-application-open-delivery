@@ -48,3 +48,8 @@ Logística (`/v1/logistics/*`), pagamento real, tela web, versão 2.0 do padrão
 - Porta 8100.
 - Eventos por webhook e por polling; webhook pode ser desligado por configuração.
 - Execução local com `make`; sem tela web (usa o Swagger em `/docs`).
+
+## Definição de pronto
+Uma tarefa de desenvolvimento só termina depois de, nesta ordem: revisão de código (Revisor),
+aprovação nos testes (QA) e conferência final contra os critérios de aceite (PO).
+Achados voltam ao Desenvolvedor e a entrega passa de novo pelas três etapas.

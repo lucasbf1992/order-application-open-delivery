@@ -115,6 +115,7 @@ Regras práticas:
 | `tokens` | `token_hash` (sha256), `merchant_id`, `expires_at` | token em claro nunca é guardado |
 | `orders` | `id` (UUID), `merchant_id`, `display_id`, `type`, `status`, `last_event`, `cancel_pending` (null/`SS`/`APP`), `cancel_request_json`, `payload_json` (Order completo), `created_at`, `updated_at` | o Order é guardado como documento; colunas só para filtro e estado |
 | `events` | `event_id` (UUID), `order_id`, `merchant_id`, `event_type`, `created_at`, `metadata_json`, `origin` (APP/SS/AUTO), `acked_at` | fonte do polling e do webhook; só `acked_at` tira o evento do polling (envios ficam em `webhook_deliveries`) |
+| `received_bodies` | `id`, `order_id`, `action`, `body`, `received_at` | corpos enviados pelo SS, vistos no `make status` |
 | `webhook_deliveries` | `id`, `event_id`, `url`, `attempt`, `status_code`, `error`, `sent_at`, `duration_ms` | cada tentativa (H5, H9) |
 | `display_seq` | contador por merchant | `displayId` curto e legível |
 

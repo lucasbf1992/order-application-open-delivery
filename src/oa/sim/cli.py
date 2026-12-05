@@ -1,5 +1,6 @@
 """Cliente usado pelo make: lê as variáveis do ambiente e chama /sim na API em execução."""
 
+import json
 import os
 import sys
 from typing import Any
@@ -22,6 +23,13 @@ def _compact(body: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in body.items() if value is not None}
 
 
+def _quantity() -> int:
+    value = _env("N") or "10"
+    if not value.isdecimal() or not 1 <= int(value) <= 500:
+        raise ValueError(f"N deve ser um número inteiro de 1 a 500 (recebido: {value})")
+    return int(value)
+
+
 def build_request(command: str, settings: Settings) -> tuple[str, str, dict[str, Any]]:
     """Traduz um comando do make em (método, caminho, parâmetros)."""
     merchant = {"merchantId": _env("MERCHANT")}
@@ -39,7 +47,7 @@ def build_request(command: str, settings: Settings) -> tuple[str, str, dict[str,
         return "POST", "/sim/cardapio", {"json": _compact(merchant)}
     if command in ("pedido", "pedidos"):
         body = merchant | {
-            "quantity": int(_env("N") or 10) if command == "pedidos" else 1,
+            "quantity": _quantity() if command == "pedidos" else 1,
             "type": _upper("TIPO", None if command == "pedidos" else "DELIVERY"),
             "deliveredBy": _upper("ENTREGA"),
             "payment": _upper("PAGAMENTO"),
@@ -80,13 +88,20 @@ def render(data: dict[str, Any]) -> str:
             f"  {item['createdAt']}  {item['eventType']:<26}  {item['origin']:<4}"
             f"  ack: {item['ackedAt'] or 'pendente'}  webhook: {webhook}"
         )
+    for item in data.get("received", []):
+        body = json.dumps(item["body"], ensure_ascii=False)
+        lines.append(f"  recebido em {item['action']}: {body}")
     return "\n".join(lines) or "Nada para mostrar"
 
 
 def main(argv: list[str] | None = None) -> int:
     command = (argv or sys.argv[1:])[0]
     settings = Settings()
-    method, path, options = build_request(command, settings)
+    try:
+        method, path, options = build_request(command, settings)
+    except ValueError as error:
+        print(f"Erro: {error}")
+        return 1
     try:
         response = httpx.request(
             method, f"http://127.0.0.1:{settings.port}{path}", timeout=120, **options
