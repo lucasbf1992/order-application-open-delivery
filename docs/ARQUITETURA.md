@@ -42,7 +42,7 @@ flowchart LR
 | Banco | SQLite via SQLAlchemy 2 (async, `aiosqlite`) | simples; `create_all` na subida, **sem Alembic** (banco descartável, `make reset`) |
 | HTTP de saída | `httpx` | leitura do cardápio e webhook |
 | Validação | Pydantic v2 nos contratos + `openapi-schema-validator` com o próprio YAML | conformidade medida contra a spec, sem copiar schema à mão |
-| Config | `pydantic-settings`, prefixo `OA_`, arquivo `.env` | |
+| Config | `pydantic-settings`, prefixo `OA_`, arquivo `.env`; variável ausente ou vazia usa o padrão | |
 | Testes | `pytest`, `pytest-asyncio`, `respx` (Software Service falso) | |
 | Lint | `ruff` | |
 
@@ -128,8 +128,9 @@ Regras práticas:
   `grant_type=client_credentials`. Resposta `TokenResponse`: `access_token` (aleatório, 32 bytes),
   `token_type: "bearer"`, `expires_in` (padrão 3600, `OA_TOKEN_TTL`). Vários tokens podem valer ao mesmo tempo.
 - Credencial inválida ou `grant_type` diferente: `401` com `Error` (a spec só lista 401/503 nessa rota).
-- **Modo hub (H12, desvio D1):** uma só credencial, `OA_CLIENT_ID`/`OA_CLIENT_SECRET`, obrigatória
-  para subir. O token não pertence a loja nenhuma.
+- **Modo hub (H12, desvio D1):** uma só credencial, `OA_CLIENT_ID`/`OA_CLIENT_SECRET` (padrões
+  `hub-local`/`hub-local-secret`; o log avisa quando o padrão público está em uso). O token não
+  pertence a loja nenhuma.
 - Demais rotas: `Authorization: Bearer <token>`; ausente, inválido ou vencido → `401`.
 - Sem isolamento por loja: polling, ack, pedidos, ações e `merchantStatus` valem para todas.
 - Loja criada pelo `merchantOnboarding` (id desconhecido e válido) ou por `make merchant`.
@@ -301,10 +302,10 @@ cardápio, pedidos, ações do app e status. O `make` chama essas rotas via `pyt
 
 `PEDIDO=` aceita o UUID ou o `displayId`.
 
-Variáveis (`.env.example`): `OA_CLIENT_ID` e `OA_CLIENT_SECRET` (obrigatórias), `OA_WEBHOOK_URL`, `OA_PORT=8100`, `OA_PUBLIC_BASE_URL`, `OA_DB_PATH`, `OA_TOKEN_TTL=3600`,
+Variáveis (`.env.example`): `OA_CLIENT_ID=hub-local`, `OA_CLIENT_SECRET=hub-local-secret`, `OA_WEBHOOK_URL` (sem padrão), `OA_PORT=8100`, `OA_PUBLIC_BASE_URL`, `OA_DB_PATH`, `OA_TOKEN_TTL=3600`,
 `OA_WEBHOOK_ENABLED=true`, `OA_WEBHOOK_TIMEOUT=5`, `OA_WEBHOOK_RETRIES=3`, `OA_TAXA_ENTREGA=5.00`,
 `OA_AUTO_AVANCO=false`, `OA_AUTO_INTERVALO=10`,
-`OA_SIM_ENABLED=true`, `OA_MERCHANT_API_KEY` (opcional).
+`OA_SIM_ENABLED=true`, `OA_MERCHANT_TIMEOUT=10`, `OA_MERCHANT_API_KEY` (sem padrão).
 
 **Avanço automático (H10)**, desligado por padrão. Ligado, a cada `OA_AUTO_INTERVALO` segundos:
 DELIVERED/PICKED_UP → CONCLUDED; DISPATCHED com MARKETPLACE → DELIVERED. Pedido com cancelamento pendente não avança. Nunca executa ações do SS

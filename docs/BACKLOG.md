@@ -55,7 +55,8 @@ cadastrar credencial por loja. Desenho: [DISCOVERY-autenticacao.md](DISCOVERY-au
 Credencial
 - `OA_CLIENT_ID` e `OA_CLIENT_SECRET` no `.env` valem em `POST /oauth/token` e continuam valendo após `make reset`.
 - Credencial errada ou rota protegida sem token válido devolve 401.
-- Sem essas variáveis, a API não sobe e diz quais faltam.
+- Sem `OA_CLIENT_ID` e/ou `OA_CLIENT_SECRET` (ausentes ou vazias), a API sobe com os padrões `hub-local` e `hub-local-secret` e avisa no log que está usando padrão, sem imprimir segredo definido pelo usuário; valor definido sempre prevalece.
+- As demais configurações seguem a mesma regra (variável vazia usa o padrão); `OA_WEBHOOK_URL` e `OA_MERCHANT_API_KEY` não têm padrão: vazias significam sem webhook e sem API key.
 
 Lojas
 - `merchantOnboarding` com id válido ainda desconhecido cria a loja, sem duplicar se repetido; `make merchant` cria loja sem gerar credencial.

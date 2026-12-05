@@ -10,7 +10,7 @@ Precisa do [uv](https://docs.astral.sh/uv/).
 
 ```bash
 make setup
-cp .env.example .env   # obrigatório: preencha OA_CLIENT_ID e OA_CLIENT_SECRET
+cp .env.example .env   # opcional: sem .env, valem os padrões
 make run               # http://localhost:8100  (Swagger em /docs)
 ```
 
@@ -38,11 +38,38 @@ O consumidor é um só (o hub) e atende qualquer loja:
 
 O formato de pedido, evento e cabeçalhos é o da 1.7.1.
 
+## Configuração
+
+Vem do ambiente ou do `.env`. O valor definido sempre prevalece; variável ausente ou vazia usa o padrão.
+
+| Variável | Padrão |
+|---|---|
+| `OA_CLIENT_ID` | `hub-local` |
+| `OA_CLIENT_SECRET` | `hub-local-secret` |
+| `OA_WEBHOOK_URL` | sem padrão: vazia = sem webhook |
+| `OA_MERCHANT_API_KEY` | sem padrão: vazia = sem API key |
+| `OA_PORT` | `8100` |
+| `OA_PUBLIC_BASE_URL` | `http://localhost:8100` |
+| `OA_DB_PATH` | `data/oa.sqlite` |
+| `OA_TOKEN_TTL` | `3600` (segundos) |
+| `OA_WEBHOOK_ENABLED` | `true` |
+| `OA_WEBHOOK_TIMEOUT` | `5` (segundos) |
+| `OA_WEBHOOK_RETRIES` | `3` (tentativas) |
+| `OA_MERCHANT_TIMEOUT` | `10` (segundos) |
+| `OA_TAXA_ENTREGA` | `5.00` |
+| `OA_AUTO_AVANCO` | `false` |
+| `OA_AUTO_INTERVALO` | `10` (segundos) |
+| `OA_SIM_ENABLED` | `true` |
+
+> ⚠️ A API escuta na rede (`0.0.0.0`) e a credencial padrão está em repositório público. **Troque
+> `OA_CLIENT_ID` e `OA_CLIENT_SECRET`** se a API ficar acessível a outras máquinas. A API avisa no
+> log quando está usando o padrão.
+
 ## Roteiro para testar seu sistema
 
 Deixe o `make run` aberto e use outro terminal.
 
-1. **Configure no seu sistema** a URL base `http://localhost:8100` e a credencial do `.env`.
+1. **Configure no seu sistema** a URL base `http://localhost:8100` e a credencial (`OA_CLIENT_ID` e `OA_CLIENT_SECRET`; veja os padrões acima).
    O `X-App-Id` aparece no `make merchant`.
 
 2. **Crie as lojas**, de um destes jeitos:

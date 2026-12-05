@@ -2,16 +2,24 @@ from decimal import Decimal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Padrões públicos (estão no repositório): servem para uso local.
+DEFAULT_CLIENT_ID = "hub-local"
+DEFAULT_CLIENT_SECRET = "hub-local-secret"
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="OA_", env_file=".env", extra="ignore")
+    """Lidas do ambiente e do .env; variável ausente ou vazia usa o padrão."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="OA_", env_file=".env", env_ignore_empty=True, extra="ignore"
+    )
 
     port: int = 8100
     public_base_url: str = "http://localhost:8100"
     db_path: str = "data/oa.sqlite"
     # Credencial única do hub, válida para todas as lojas (H12, desvio D1).
-    client_id: str | None = None
-    client_secret: str | None = None
+    client_id: str = DEFAULT_CLIENT_ID
+    client_secret: str = DEFAULT_CLIENT_SECRET
     # Webhook único de todas as lojas; sem ele, há só polling.
     webhook_url: str | None = None
     token_ttl: int = 3600
@@ -25,9 +33,10 @@ class Settings(BaseSettings):
     sim_enabled: bool = True
     merchant_api_key: str | None = None
 
-    def missing_credentials(self) -> str | None:
-        """Mensagem de erro quando falta a credencial obrigatória."""
-        required = {"OA_CLIENT_ID": self.client_id, "OA_CLIENT_SECRET": self.client_secret}
-        if missing := [name for name, value in required.items() if not value]:
-            return f"Defina {' e '.join(missing)} no .env (veja .env.example)"
-        return None
+    def default_credentials(self) -> list[str]:
+        """Variáveis da credencial que estão com o padrão público."""
+        current = {
+            "OA_CLIENT_ID": self.client_id == DEFAULT_CLIENT_ID,
+            "OA_CLIENT_SECRET": self.client_secret == DEFAULT_CLIENT_SECRET,
+        }
+        return [name for name, is_default in current.items() if is_default]

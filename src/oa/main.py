@@ -21,11 +21,14 @@ logger = logging.getLogger("oa")
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    if problem := settings.missing_credentials():
-        raise RuntimeError(problem)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     # O log do httpx mostraria URLs completas de saída; os envios já são registrados.
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    if names := settings.default_credentials():
+        logger.warning(
+            "Usando o padrão público em %s; troque no .env se a API ficar acessível na rede",
+            " e ".join(names),
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

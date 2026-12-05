@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import uuid
 
 import httpx
@@ -43,19 +44,76 @@ async def onboard(client, auth, merchant_id, body=INFO):
     return await client.put(url, headers=auth, json=body)
 
 
-@pytest.mark.parametrize("missing", ["client_id", "client_secret"])
-@pytest.mark.parametrize("empty", [None, ""])
-def test_api_does_not_start_without_the_credential(settings, missing, empty):
-    setattr(settings, missing, empty)
+@pytest.fixture
+def clean_env(monkeypatch):
+    for name in list(os.environ):
+        if name.startswith("OA_"):
+            monkeypatch.delenv(name)
+    return monkeypatch
 
-    with pytest.raises(RuntimeError, match=f"OA_{missing.upper()}"):
-        create_app(settings)
+
+def env_file(tmp_path, text):
+    path = tmp_path / ".env"
+    path.write_text(text, encoding="utf-8")
+    return Settings(_env_file=path)
 
 
-def test_both_missing_variables_are_named():
-    problem = Settings(_env_file=None, client_id=None, client_secret=None).missing_credentials()
+EMPTY = "".join(f"OA_{name.upper()}=\n" for name in Settings.model_fields)
 
-    assert "OA_CLIENT_ID e OA_CLIENT_SECRET" in problem
+
+@pytest.mark.parametrize("text", ["", EMPTY])
+def test_absent_or_empty_variables_use_the_default(clean_env, tmp_path, text):
+    settings = env_file(tmp_path, text)
+
+    assert (settings.client_id, settings.client_secret) == ("hub-local", "hub-local-secret")
+    assert (settings.port, settings.token_ttl, settings.webhook_enabled) == (8100, 3600, True)
+    assert (settings.webhook_url, settings.merchant_api_key) == (None, None)
+
+
+def test_defined_values_prevail(clean_env, tmp_path):
+    settings = env_file(tmp_path, "OA_CLIENT_ID=meu\nOA_CLIENT_SECRET=meu-segredo\nOA_PORT=9000\n")
+
+    assert (settings.client_id, settings.client_secret, settings.port) == (
+        "meu",
+        "meu-segredo",
+        9000,
+    )
+
+
+def test_empty_environment_variable_does_not_hide_the_env_file(clean_env, tmp_path):
+    clean_env.setenv("OA_CLIENT_ID", "")
+
+    assert env_file(tmp_path, "OA_CLIENT_ID=do-arquivo\n").client_id == "do-arquivo"
+
+
+@pytest.mark.parametrize(
+    ("values", "warned"),
+    [
+        ({}, "OA_CLIENT_ID e OA_CLIENT_SECRET"),
+        ({"client_id": "meu"}, "OA_CLIENT_SECRET"),
+        ({"client_secret": "segredo-privado"}, "OA_CLIENT_ID"),
+        ({"client_id": "meu", "client_secret": "segredo-privado"}, None),
+    ],
+)
+def test_log_warns_about_default_credential(clean_env, caplog, values, warned):
+    create_app(Settings(_env_file=None, **values))
+
+    messages = [r.getMessage() for r in caplog.records if "padrão público" in r.getMessage()]
+    assert [warned in m for m in messages] == ([True] if warned else [])
+    assert "segredo-privado" not in caplog.text
+
+
+async def test_api_starts_and_issues_token_with_the_default_credential(clean_env, tmp_path):
+    app = create_app(Settings(_env_file=None, db_path=str(tmp_path / "padrao.sqlite")))
+    form = {
+        "client_id": "hub-local",
+        "client_secret": "hub-local-secret",
+        "grant_type": "client_credentials",
+    }
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://oa.test") as http:
+            assert (await http.post("/oauth/token", data=form)).status_code == 200
 
 
 async def test_credential_survives_a_database_reset(settings, software_service, tmp_path):

@@ -69,7 +69,7 @@ Implementadas no branch `feat/modo-hub`; falta revisão, QA e conferência do PO
 
 | # | Tarefa | Pronto quando | Hist. |
 |---|---|---|---|
-| T33 | Credencial única: `OA_CLIENT_ID`, `OA_CLIENT_SECRET` no `.env`; `/oauth/token` valida contra elas; tabela `tokens` sem `merchant_id`; colunas de credencial saem de `merchants` | token obtido com a credencial do `.env`; errada → 401 | H12 |
+| T33 | Credencial única: `OA_CLIENT_ID`, `OA_CLIENT_SECRET` (ausentes ou vazias usam o padrão); `/oauth/token` valida contra elas; tabela `tokens` sem `merchant_id`; colunas de credencial saem de `merchants` | token obtido com a credencial do `.env`; errada → 401 | H12 |
 | T34 | Sem escopo por loja: polling e ack de todas as lojas (filtro opcional `x-polling-merchants`), pedido e ações de qualquer loja, `merchantStatus` de qualquer loja | testes com duas lojas: um token vê eventos e pedidos das duas | H12 |
 | T35 | Loja como dado: onboarding cria a loja se não existir; `make merchant` só cria a loja (sem credencial); `menuUpdated` usa `?merchantId=` (D2), opcional quando há uma loja só | loja criada pelo onboarding recebe pedido | H12 |
 | T36 | Webhook único: sempre `OA_WEBHOOK_URL`, assinado com `OA_CLIENT_SECRET`, `X-App-MerchantId` da loja do evento; `ordersWebhookURL` do onboarding é ignorado | teste confere URL, cabeçalho e assinatura para eventos de duas lojas | H12 |
