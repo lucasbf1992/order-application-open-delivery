@@ -55,6 +55,8 @@ cadastrar credencial por loja. Desenho: [DISCOVERY-autenticacao.md](DISCOVERY-au
 Credencial
 - `OA_CLIENT_ID` e `OA_CLIENT_SECRET` no `.env` valem em `POST /oauth/token` e continuam valendo após `make reset`.
 - Credencial errada ou rota protegida sem token válido devolve 401.
+- Enquanto o segredo em uso for o padrão público, `/oauth/token` e as rotas protegidas (inclusive onboarding) só aceitam chamadas da própria máquina; remoto recebe 403 com mensagem clara. Com segredo definido pelo usuário, o acesso pela rede é permitido. `X-Forwarded-For` não conta.
+- Onboardings simultâneos da mesma loja: exatamente um responde 201.
 - Sem `OA_CLIENT_ID` e/ou `OA_CLIENT_SECRET` (ausentes ou vazias), a API sobe com os padrões `hub-local` e `hub-local-secret` e avisa no log que está usando padrão, sem imprimir segredo definido pelo usuário; valor definido sempre prevalece.
 - As demais configurações seguem a mesma regra (variável vazia usa o padrão); `OA_WEBHOOK_URL` e `OA_MERCHANT_API_KEY` não têm padrão: vazias significam sem webhook e sem API key.
 
@@ -76,5 +78,5 @@ Webhook
 
 Entrega
 - O formato de pedido, evento e cabeçalhos continua o da 1.7.1; README e `.env.example` descrevem o modo hub e os desvios D1–D3.
-- Banco da versão anterior: o README manda rodar `make reset` (sem migração).
+- Banco da versão anterior: a API não sobe e avisa para rodar `make reset` (o README também); sem migração e sem apagar dados sozinha.
 - H2–H11 continuam passando, salvo os critérios substituídos acima.

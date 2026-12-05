@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -99,15 +99,19 @@ async def _all(session: AsyncSession) -> list[Merchant]:
 
 async def onboard(session: AsyncSession, merchant: Merchant, info: MerchantAPIInfo) -> bool:
     """Grava os dados enviados pelo SS. Devolve True no primeiro cadastro."""
-    first = not merchant.onboarded
+    # UPDATE condicional: entre onboardings simultâneos, só um é o primeiro.
+    claimed = await session.execute(
+        update(Merchant)
+        .where(Merchant.id == merchant.id, Merchant.onboarded.is_(False))
+        .values(onboarded=True)
+    )
     if info.getMerchantURL:
         # A7: baseURL é a URL completa do endpoint.
         merchant.get_merchant_url = str(info.getMerchantURL.baseURL)
         merchant.api_key = info.getMerchantURL.apiKey
     # D3: ordersWebhookURL é ignorado; o webhook é o de OA_WEBHOOK_URL.
-    merchant.onboarded = True
     await session.commit()
-    return first
+    return claimed.rowcount == 1
 
 
 def api_info(merchant: Merchant) -> dict[str, Any]:

@@ -1,15 +1,17 @@
 """H12: um consumidor (hub) com uma credencial e um webhook para todas as lojas."""
 
 import asyncio
+import contextlib
 import json
 import os
+import sqlite3
 import uuid
 
 import httpx
 import pytest
 
 from conftest import CREDENTIALS, MENU_URL, MERCHANT_ID, WEBHOOK_URL, new_order, register, token
-from oa import spec
+from oa import __main__, db, spec
 from oa.config import Settings
 from oa.main import create_app
 from oa.services import merchants, webhook
@@ -177,7 +179,7 @@ async def test_onboarding_creates_the_store_once(client, software_service, menu)
     status = (await client.get("/sim/status")).json()
     read = await client.get(f"/v1/merchantStatus?merchantId={MERCHANT_ID}", headers=auth)
 
-    assert {r.status_code for r in results} <= {201, 204}
+    assert sorted(r.status_code for r in results) == [201, 204, 204, 204, 204]
     assert again.status_code == 204
     assert "ordersWebhookURL" not in results[0].text
     assert [m["merchantId"] for m in status["merchants"]] == [MERCHANT_ID]
@@ -294,3 +296,130 @@ async def test_without_webhook_url_there_is_only_polling(app, client, software_s
 
     assert software_service["webhook"].call_count == 0
     assert len(await poll(client, auth)) == 1
+
+
+@contextlib.asynccontextmanager
+async def running(tmp_path, **values):
+    """API com banco próprio; devolve uma fábrica de clientes por IP de origem."""
+    app = create_app(Settings(_env_file=None, db_path=str(tmp_path / "rede.sqlite"), **values))
+    async with app.router.lifespan_context(app):
+
+        def from_ip(host):
+            transport = httpx.ASGITransport(app=app, client=(host, 5000))
+            return httpx.AsyncClient(transport=transport, base_url="http://oa.test")
+
+        yield from_ip
+
+
+def form(settings_secret, client_id="hub-local"):
+    return {
+        "client_id": client_id,
+        "client_secret": settings_secret,
+        "grant_type": "client_credentials",
+    }
+
+
+SPOOF = {"X-Forwarded-For": "127.0.0.1", "Forwarded": "for=127.0.0.1", "Host": "localhost"}
+
+
+@pytest.mark.parametrize("client_id", ["hub-local", "meu-id"])
+async def test_default_secret_is_refused_from_the_network(clean_env, tmp_path, caplog, client_id):
+    async with (
+        running(tmp_path, client_id=client_id) as from_ip,
+        from_ip("127.0.0.1") as local,
+        from_ip("192.168.0.9") as remote,
+    ):
+        data = form("hub-local-secret", client_id)
+        issued = await local.post("/oauth/token", data=data)
+        stolen = {"Authorization": f"Bearer {issued.json()['access_token']}"} | SPOOF
+        refused = [
+            await remote.post("/oauth/token", data=data, headers=SPOOF),
+            await remote.get("/v1/events:polling", headers=stolen),
+            await onboard(remote, stolen, MERCHANT_ID),
+            await remote.get(f"/v1/merchantStatus?merchantId={MERCHANT_ID}", headers=stolen),
+            await remote.post("/v1/menuUpdated", headers=stolen),
+            await remote.get(f"/v1/orders/{MERCHANT_ID}", headers=stolen),
+            await remote.post(f"/v1/orders/{MERCHANT_ID}/confirm", headers=stolen),
+            await remote.post("/v1/events/acknowledgment", headers=stolen, json=[]),
+        ]
+        stores = (await local.get("/sim/status")).json()["merchants"]
+
+    assert issued.status_code == 200
+    assert [r.status_code for r in refused] == [403] * len(refused)
+    assert "OA_CLIENT_SECRET" in refused[0].json()["title"]
+    assert spec.errors("Error", refused[0].json()) == []
+    assert stores == []
+    assert "192.168.0.9" in caplog.text
+    assert "hub-local-secret" not in caplog.text
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "127.0.1.1", "::1"])
+async def test_default_secret_works_on_the_same_machine(clean_env, tmp_path, host):
+    async with running(tmp_path) as from_ip, from_ip(host) as http:
+        issued = await http.post("/oauth/token", data=form("hub-local-secret"))
+        auth = {"Authorization": f"Bearer {issued.json()['access_token']}"}
+
+        assert (await onboard(http, auth, MERCHANT_ID, {})).status_code == 201
+
+
+async def test_own_secret_allows_the_network(clean_env, tmp_path, caplog):
+    async with (
+        running(tmp_path, client_secret="segredo-privado") as from_ip,
+        from_ip("192.168.0.9") as remote,
+    ):
+        issued = await remote.post("/oauth/token", data=form("segredo-privado"))
+        auth = {"Authorization": f"Bearer {issued.json()['access_token']}"}
+
+        assert (await onboard(remote, auth, MERCHANT_ID, {})).status_code == 201
+        assert (await remote.get("/sim/status")).status_code == 403
+
+    assert "segredo-privado" not in caplog.text
+
+
+def old_database(path):
+    """Tabelas com credencial por loja, como antes do modo hub."""
+    with contextlib.closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute(
+            "CREATE TABLE tokens (token_hash TEXT PRIMARY KEY, merchant_id TEXT, expires_at REAL)"
+        )
+        connection.execute("INSERT INTO tokens VALUES ('h', 'm', 1)")
+
+
+def test_old_database_is_reported_and_kept(tmp_path):
+    path = tmp_path / "antigo.sqlite"
+    old_database(path)
+    before = path.read_bytes()
+
+    with pytest.raises(db.OutdatedDatabase, match="make reset"):
+        db.check_schema(str(path))
+
+    assert path.read_bytes() == before
+
+
+async def test_api_does_not_start_with_an_old_database(settings, software_service):
+    old_database(settings.db_path)
+    app = create_app(settings)
+
+    with pytest.raises(db.OutdatedDatabase):
+        async with app.router.lifespan_context(app):
+            pass
+
+
+def test_start_command_exits_with_the_warning(clean_env, tmp_path, monkeypatch):
+    path = tmp_path / "antigo.sqlite"
+    old_database(path)
+    clean_env.setenv("OA_DB_PATH", str(path))
+    monkeypatch.setattr(__main__.uvicorn, "run", pytest.fail)
+
+    with pytest.raises(SystemExit, match="make reset"):
+        __main__.main()
+
+
+@pytest.mark.parametrize("exists", [False, True])
+async def test_missing_or_current_database_is_accepted(settings, software_service, exists):
+    if exists:
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            pass
+
+    db.check_schema(settings.db_path)

@@ -7,14 +7,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from oa.api.deps import Ctx, Session
-from oa.errors import Forbidden
+from oa.api.network import require_local
 from oa.models import Event, Merchant, Order, ReceivedBody, WebhookDelivery
 from oa.services import merchants, orders
 
 
 def local_only(request: Request) -> None:
-    if request.client is None or request.client.host not in ("127.0.0.1", "::1"):
-        raise Forbidden("O simulador só aceita chamadas desta máquina")
+    require_local(request, "O simulador só aceita chamadas desta máquina")
 
 
 router = APIRouter(

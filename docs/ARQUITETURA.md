@@ -131,6 +131,9 @@ Regras práticas:
 - **Modo hub (H12, desvio D1):** uma só credencial, `OA_CLIENT_ID`/`OA_CLIENT_SECRET` (padrões
   `hub-local`/`hub-local-secret`; o log avisa quando o padrão público está em uso). O token não
   pertence a loja nenhuma.
+- Enquanto o segredo for o padrão, `/oauth/token` e `/v1/*` só atendem conexões de loopback (`403`
+  para as demais). A origem é a da conexão (`proxy_headers` desligado), nunca `X-Forwarded-For`.
+- Banco de versão anterior (tabelas diferentes): a API não sobe e manda rodar `make reset`.
 - Demais rotas: `Authorization: Bearer <token>`; ausente, inválido ou vencido → `401`.
 - Sem isolamento por loja: polling, ack, pedidos, ações e `merchantStatus` valem para todas.
 - Loja criada pelo `merchantOnboarding` (id desconhecido e válido) ou por `make merchant`.

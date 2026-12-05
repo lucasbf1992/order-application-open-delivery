@@ -25,13 +25,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # O log do httpx mostraria URLs completas de saída; os envios já são registrados.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     if names := settings.default_credentials():
+        logger.warning("Usando o padrão público em %s", " e ".join(names))
+    if settings.local_access_only:
         logger.warning(
-            "Usando o padrão público em %s; troque no .env se a API ficar acessível na rede",
-            " e ".join(names),
+            "A API só aceita chamadas desta máquina; defina OA_CLIENT_SECRET para liberar a rede"
         )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        db.check_schema(settings.db_path)
         engine = db.create_engine(settings.db_path)
         await db.init_db(engine)
         sessions = async_sessionmaker(engine, expire_on_commit=False)

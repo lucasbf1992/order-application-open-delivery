@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     sim_enabled: bool = True
     merchant_api_key: str | None = None
 
+    @property
+    def local_access_only(self) -> bool:
+        """Com o segredo público, a API só atende a própria máquina."""
+        return self.client_secret == DEFAULT_CLIENT_SECRET
+
     def default_credentials(self) -> list[str]:
         """Variáveis da credencial que estão com o padrão público."""
         current = {

@@ -3,10 +3,10 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Form
 
 from oa import spec
-from oa.api.deps import Ctx, Session
+from oa.api.deps import AllowedOrigin, Ctx, Session
 from oa.services import tokens
 
-router = APIRouter(tags=["authentication"])
+router = APIRouter(tags=["authentication"], dependencies=[AllowedOrigin])
 
 
 @router.post("/oauth/token")

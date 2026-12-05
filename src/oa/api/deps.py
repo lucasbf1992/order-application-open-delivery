@@ -4,6 +4,7 @@ from fastapi import Depends, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from oa.api.network import guard_default_secret
 from oa.context import Context, get_context
 from oa.db import get_session
 from oa.errors import Unauthorized
@@ -16,7 +17,15 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 Ctx = Annotated[Context, Depends(get_context)]
 
 
+def allowed_origin(request: Request, context: Ctx) -> None:
+    guard_default_secret(request, context)
+
+
+AllowedOrigin = Depends(allowed_origin)
+
+
 async def authenticated(
+    _origin: Annotated[None, AllowedOrigin],
     session: Session,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> None:

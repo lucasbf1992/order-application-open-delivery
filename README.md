@@ -14,7 +14,8 @@ cp .env.example .env   # opcional: sem .env, valem os padrões
 make run               # http://localhost:8100  (Swagger em /docs)
 ```
 
-> **Vindo da versão anterior?** Rode `make reset` antes de subir: o banco antigo não é migrado.
+> **Vindo da versão anterior?** Rode `make reset` antes de subir: o banco antigo não é migrado, e a
+> API se recusa a subir com ele, avisando.
 
 ## Modo hub
 
@@ -61,9 +62,11 @@ Vem do ambiente ou do `.env`. O valor definido sempre prevalece; variável ausen
 | `OA_AUTO_INTERVALO` | `10` (segundos) |
 | `OA_SIM_ENABLED` | `true` |
 
-> ⚠️ A API escuta na rede (`0.0.0.0`) e a credencial padrão está em repositório público. **Troque
-> `OA_CLIENT_ID` e `OA_CLIENT_SECRET`** se a API ficar acessível a outras máquinas. A API avisa no
-> log quando está usando o padrão.
+> ⚠️ A credencial padrão está em repositório público. Enquanto `OA_CLIENT_SECRET` for o padrão, o
+> token e as rotas `/v1/*` **só aceitam chamadas desta máquina** (`localhost`/`127.0.0.1`); as demais
+> recebem 403. Para acessar de outra máquina, de um contêiner ou pelo IP de rede, **defina um
+> `OA_CLIENT_SECRET` seu**. Faça o mesmo antes de expor a API por túnel ou proxy local: para ela,
+> essas chamadas chegam desta máquina.
 
 ## Roteiro para testar seu sistema
 
