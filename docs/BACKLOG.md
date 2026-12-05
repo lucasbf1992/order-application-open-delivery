@@ -56,6 +56,7 @@ Credencial
 - `OA_CLIENT_ID` e `OA_CLIENT_SECRET` no `.env` valem em `POST /oauth/token` e continuam valendo após `make reset`.
 - Credencial errada ou rota protegida sem token válido devolve 401.
 - Enquanto o segredo em uso for o padrão público, `/oauth/token` e as rotas protegidas (inclusive onboarding) só aceitam chamadas da própria máquina; remoto recebe 403 com mensagem clara. Com segredo definido pelo usuário, o acesso pela rede é permitido. `X-Forwarded-For` não conta.
+- Ainda com o segredo padrão, todas as rotas (inclusive o simulador usado pelo `make`) só aceitam o cabeçalho `Host` `localhost`, `127.0.0.1` ou `[::1]`, com ou sem porta; os demais recebem 403 com mensagem clara (proteção contra DNS rebinding). Com segredo definido pelo usuário, qualquer `Host` é aceito.
 - Onboardings simultâneos da mesma loja: exatamente um responde 201.
 - Sem `OA_CLIENT_ID` e/ou `OA_CLIENT_SECRET` (ausentes ou vazias), a API sobe com os padrões `hub-local` e `hub-local-secret` e avisa no log que está usando padrão, sem imprimir segredo definido pelo usuário; valor definido sempre prevalece.
 - As demais configurações seguem a mesma regra (variável vazia usa o padrão); `OA_WEBHOOK_URL` e `OA_MERCHANT_API_KEY` não têm padrão: vazias significam sem webhook e sem API key.

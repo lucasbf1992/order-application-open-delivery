@@ -63,9 +63,12 @@ Vem do ambiente ou do `.env`. O valor definido sempre prevalece; variável ausen
 | `OA_SIM_ENABLED` | `true` |
 
 > ⚠️ A credencial padrão está em repositório público. Enquanto `OA_CLIENT_SECRET` for o padrão, o
-> token e as rotas `/v1/*` **só aceitam chamadas desta máquina** (`localhost`/`127.0.0.1`); as demais
-> recebem 403. Para acessar de outra máquina, de um contêiner ou pelo IP de rede, **defina um
-> `OA_CLIENT_SECRET` seu**. Faça o mesmo antes de expor a API por túnel ou proxy local: para ela,
+> token e as rotas `/v1/*` **só aceitam chamadas desta máquina**; as demais recebem 403. Além disso,
+> **em todas as rotas** (inclusive `/sim/*`, `/health` e `/docs`) o cabeçalho `Host` precisa ser
+> `localhost`, `127.0.0.1` ou `[::1]`, com ou sem porta: isso impede que um site aberto no navegador
+> alcance a API apontando o próprio nome para a sua máquina (DNS rebinding). O `make run` escuta
+> somente IPv4; use `localhost` ou `127.0.0.1`. Para acessar de outra máquina, de um contêiner, pelo
+> IP de rede ou por outro nome, **defina um `OA_CLIENT_SECRET` seu**: com ele, qualquer `Host` é aceito. Faça o mesmo antes de expor a API por túnel ou proxy local: para ela,
 > essas chamadas chegam desta máquina.
 
 ## Roteiro para testar seu sistema

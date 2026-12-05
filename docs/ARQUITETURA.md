@@ -133,6 +133,10 @@ Regras práticas:
   pertence a loja nenhuma.
 - Enquanto o segredo for o padrão, `/oauth/token` e `/v1/*` só atendem conexões de loopback (`403`
   para as demais). A origem é a da conexão (`proxy_headers` desligado), nunca `X-Forwarded-For`.
+- Também com o segredo padrão, todas as rotas exigem `Host` igual a `localhost`, `127.0.0.1` ou
+  `[::1]`, com ou sem porta (`403` para os demais ou sem `Host`), contra DNS rebinding. É um
+  middleware próprio (`api/network.py`), e não o `TrustedHostMiddleware`, para responder no schema
+  `Error`, dizer como liberar e registrar a recusa. Com segredo próprio, não há filtro de `Host`.
 - Banco de versão anterior (tabelas diferentes): a API não sobe e manda rodar `make reset`.
 - Demais rotas: `Authorization: Bearer <token>`; ausente, inválido ou vencido → `401`.
 - Sem isolamento por loja: polling, ack, pedidos, ações e `merchantStatus` valem para todas.

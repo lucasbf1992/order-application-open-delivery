@@ -5,14 +5,19 @@ import contextlib
 import json
 import os
 import sqlite3
+import subprocess
+import sys
 import uuid
 
 import httpx
 import pytest
+from fastapi import Request
 
 from conftest import CREDENTIALS, MENU_URL, MERCHANT_ID, WEBHOOK_URL, new_order, register, token
-from oa import __main__, db, spec
+from oa import db, spec
+from oa.api import network
 from oa.config import Settings
+from oa.errors import Forbidden
 from oa.main import create_app
 from oa.services import merchants, webhook
 
@@ -114,7 +119,7 @@ async def test_api_starts_and_issues_token_with_the_default_credential(clean_env
     }
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://oa.test") as http:
+        async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
             assert (await http.post("/oauth/token", data=form)).status_code == 200
 
 
@@ -305,8 +310,8 @@ async def running(tmp_path, **values):
     async with app.router.lifespan_context(app):
 
         def from_ip(host):
-            transport = httpx.ASGITransport(app=app, client=(host, 5000))
-            return httpx.AsyncClient(transport=transport, base_url="http://oa.test")
+            transport = httpx.ASGITransport(app=app, client=(host, 5000) if host else None)
+            return httpx.AsyncClient(transport=transport, base_url="http://localhost:8100")
 
         yield from_ip
 
@@ -367,6 +372,7 @@ async def test_own_secret_allows_the_network(clean_env, tmp_path, caplog):
         running(tmp_path, client_secret="segredo-privado") as from_ip,
         from_ip("192.168.0.9") as remote,
     ):
+        remote.headers["Host"] = "oa.minha-rede:8100"  # com segredo próprio, qualquer Host
         issued = await remote.post("/oauth/token", data=form("segredo-privado"))
         auth = {"Authorization": f"Bearer {issued.json()['access_token']}"}
 
@@ -374,6 +380,87 @@ async def test_own_secret_allows_the_network(clean_env, tmp_path, caplog):
         assert (await remote.get("/sim/status")).status_code == 403
 
     assert "segredo-privado" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["localhost", "LocalHost:8100", "127.0.0.1", "127.0.0.1:8100", "[::1]", "[::1]:8100"],
+)
+async def test_default_secret_accepts_local_host_names(clean_env, tmp_path, host):
+    async with running(tmp_path) as from_ip, from_ip("127.0.0.1") as http:
+        http.headers["Host"] = host
+        issued = await http.post("/oauth/token", data=form("hub-local-secret"))
+        auth = {"Authorization": f"Bearer {issued.json()['access_token']}"}
+
+        assert (await onboard(http, auth, MERCHANT_ID, {})).status_code == 201
+        assert (await http.get("/sim/status")).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "evil.example:8100",
+        "localhost.evil.example",
+        "127.0.0.1.evil.example",
+        "evil.localhost",
+        "localhost@evil.example",
+        "192.168.0.9:8100",
+        "[::2]:8100",
+        "::1",
+        "[::1].evil.example",
+        "localhost:porta",
+        "",
+    ],
+)
+async def test_default_secret_refuses_other_host_names(clean_env, tmp_path, caplog, host):
+    caplog.set_level("INFO", logger="oa")
+    async with running(tmp_path) as from_ip, from_ip("127.0.0.1") as http:
+        headers = {"Host": host}
+        refused = [
+            await http.post("/oauth/token", data=form("hub-local-secret"), headers=headers),
+            await http.get("/v1/events:polling", headers=headers),
+            await http.get("/sim/status", headers=headers),
+            await http.post("/sim/merchants", json={"merchantId": MERCHANT_ID}, headers=headers),
+            await http.post("/sim/pedidos", json={}, headers=headers),
+            await http.get("/health", headers=headers),
+            await http.get("/docs", headers=headers),
+        ]
+        stores = (await http.get("/sim/status")).json()["merchants"]
+
+    assert [r.status_code for r in refused] == [403] * len(refused)
+    assert "localhost, 127.0.0.1 ou [::1]" in refused[0].json()["title"]
+    assert "OA_CLIENT_SECRET" in refused[0].json()["title"]
+    assert spec.errors("Error", refused[0].json()) == []
+    assert stores == []
+    assert "recusado em /oauth/token" in caplog.text
+    assert "POST /oauth/token merchant=- -> 403" in caplog.text
+    assert "hub-local-secret" not in caplog.text
+
+
+async def test_default_secret_refuses_a_request_without_host(clean_env, tmp_path):
+    async with running(tmp_path) as from_ip, from_ip("127.0.0.1") as http:
+        request = http.build_request("GET", "/health")
+        del request.headers["Host"]
+
+        assert (await http.send(request)).status_code == 403
+
+
+@pytest.mark.parametrize("origin", [None, "nao-e-ip"])
+async def test_default_secret_refuses_unknown_origin(clean_env, tmp_path, origin):
+    async with running(tmp_path) as from_ip, from_ip(origin) as http:
+        issued = await http.post("/oauth/token", data=form("hub-local-secret"))
+        simulator = await http.get("/sim/status")
+
+    assert (issued.status_code, simulator.status_code) == (403, 403)
+
+
+def test_connection_without_origin_is_not_local(caplog):
+    request = Request({"type": "http", "path": "/x", "headers": [], "client": None})
+
+    with pytest.raises(Forbidden, match="motivo"):
+        network.require_local(request, "motivo")
+
+    assert "desconhecida" in caplog.text
 
 
 def old_database(path):
@@ -405,14 +492,23 @@ async def test_api_does_not_start_with_an_old_database(settings, software_servic
             pass
 
 
-def test_start_command_exits_with_the_warning(clean_env, tmp_path, monkeypatch):
+def test_start_command_exits_with_the_warning(clean_env, tmp_path):
+    """O mesmo comando do make run, em processo próprio e fora da pasta do projeto (sem .env)."""
     path = tmp_path / "antigo.sqlite"
     old_database(path)
+    before = path.read_bytes()
     clean_env.setenv("OA_DB_PATH", str(path))
-    monkeypatch.setattr(__main__.uvicorn, "run", pytest.fail)
+    clean_env.setenv("OA_PORT", "0")  # se a API subisse por engano, não usaria a porta padrão
 
-    with pytest.raises(SystemExit, match="make reset"):
-        __main__.main()
+    result = subprocess.run(
+        [sys.executable, "-m", "oa"], cwd=tmp_path, capture_output=True, text=True, timeout=30
+    )
+
+    assert result.returncode == 1
+    assert result.stderr.startswith("Erro: ")
+    assert "make reset" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert path.read_bytes() == before
 
 
 @pytest.mark.parametrize("exists", [False, True])

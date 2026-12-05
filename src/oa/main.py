@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from oa import db
 from oa.api import auth, events, merchant, orders
+from oa.api.network import require_local_host
 from oa.config import Settings
 from oa.context import Context
 from oa.errors import register_error_handlers
@@ -55,6 +56,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="Ordering Application – Open Delivery 1.7.1", lifespan=lifespan)
     register_error_handlers(app)
+    if settings.local_access_only:
+        # Registrado antes do log, para que a recusa também apareça nele.
+        app.middleware("http")(require_local_host)
     app.middleware("http")(log_request)
     for module in (auth, merchant, events, orders):
         app.include_router(module.router)
