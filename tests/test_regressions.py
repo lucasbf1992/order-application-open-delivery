@@ -147,7 +147,8 @@ async def test_webhook_waits_between_attempts(app, client, software_service, mon
     software_service["webhook"].mock(
         side_effect=[httpx.ConnectError("x"), httpx.Response(500), httpx.Response(204)]
     )
-    await register(client, ordersWebhookURL=WEBHOOK_URL)
+    app.state.context.settings.webhook_url = WEBHOOK_URL
+    await register(client)
     loop = asyncio.get_running_loop()
     started = loop.time()
 
@@ -161,7 +162,8 @@ async def test_webhook_waits_between_attempts(app, client, software_service, mon
 async def test_shutdown_with_pending_webhook(app, client, software_service, monkeypatch):
     monkeypatch.setattr(webhook, "RETRY_DELAYS", (60,))
     software_service["webhook"].respond(500)
-    await register(client, ordersWebhookURL=WEBHOOK_URL)
+    app.state.context.settings.webhook_url = WEBHOOK_URL
+    await register(client)
     await new_order(client)
 
     async with asyncio.timeout(5):

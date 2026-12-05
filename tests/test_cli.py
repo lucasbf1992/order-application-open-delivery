@@ -45,6 +45,7 @@ def test_every_make_command_has_a_route(command, path):
 
 ORDER = {
     "id": "x",
+    "merchantId": "m",
     "displayId": "0001",
     "type": "DELIVERY",
     "status": "CREATED",
@@ -57,7 +58,8 @@ ORDER = {
 @pytest.mark.parametrize(
     ("data", "text"),
     [
-        ({"merchantId": "m", "clientId": "c"}, "clientId: c"),
+        ({"merchantId": "m", "X-App-Id": "a"}, "X-App-Id: a"),
+        ({"merchant": {"merchantId": "m", "name": "Loja"}}, "Loja: m  Loja"),
         ({"status": "FAIL", "lastRead": "agora", "moreInfo": "HTTP 500"}, "HTTP 500"),
         ({"event": "CANCELLED", "order": ORDER}, "Evento gerado: CANCELLED"),
         ({"merchants": [{"merchantId": "m", "status": "AVAILABLE", "name": "L"}]}, "merchant m"),

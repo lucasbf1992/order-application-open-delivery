@@ -5,7 +5,7 @@ import httpx
 import pytest
 from sqlalchemy import update
 
-from conftest import MENU_URL, MERCHANT_ID, WEBHOOK_URL, new_order, register
+from conftest import CREDENTIALS, MENU_URL, MERCHANT_ID, WEBHOOK_URL
 from oa import spec
 from oa.models import Token
 
@@ -35,8 +35,8 @@ async def test_merchant_id_is_generated_when_missing(client):
     second = (await client.post("/sim/merchants", json={})).json()
 
     assert uuid.UUID(first["merchantId"])
-    assert first["clientId"] != second["clientId"]
-    assert first["clientSecret"] != second["clientSecret"]
+    assert first["merchantId"] != second["merchantId"]
+    assert "clientSecret" not in first
 
 
 async def test_simulator_refuses_remote_calls(app):
@@ -45,10 +45,14 @@ async def test_simulator_refuses_remote_calls(app):
         assert (await remote.post("/sim/merchants", json={})).status_code == 403
 
 
-async def test_invalid_credentials_return_401(client, merchant):
-    form = {"client_id": merchant[0]["clientId"], "client_secret": "x"}
+@pytest.mark.parametrize(
+    "wrong",
+    [{"client_id": "outro"}, {"client_secret": "x"}, {"grant_type": "password"}],
+)
+async def test_invalid_credentials_return_401(client, wrong):
+    form = CREDENTIALS | {"grant_type": "client_credentials"} | wrong
 
-    response = await client.post("/oauth/token", data=form | {"grant_type": "client_credentials"})
+    response = await client.post("/oauth/token", data=form)
 
     assert response.status_code == 401
     assert spec.errors("Error", response.json()) == []
@@ -65,16 +69,6 @@ async def test_expired_token_is_rejected(app, client, auth):
         await session.commit()
 
     assert (await client.get("/v1/events:polling", headers=auth)).status_code == 401
-
-
-async def test_merchants_are_isolated(client, merchant):
-    order_id = await new_order(client)
-    _, other = await register(client, str(uuid.uuid4()))
-
-    assert (await client.get(STATUS, headers=other)).status_code == 403
-    assert (await client.put(ONBOARDING, headers=other, json=INFO)).status_code == 403
-    assert (await client.get(f"/v1/orders/{order_id}", headers=other)).status_code == 404
-    assert (await client.get("/v1/events:polling", headers=other)).status_code == 204
 
 
 async def test_onboarding_reads_menu(client, auth, software_service):

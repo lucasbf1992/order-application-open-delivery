@@ -4,6 +4,9 @@ Fonte única: `docs/spec/opendelivery-1.7.1.yaml` (Open Delivery **v1.7.1**). Na
 Escopo e histórias: [PLANO.md](PLANO.md), [BACKLOG.md](BACKLOG.md). Tarefas: [TAREFAS.md](TAREFAS.md).
 Estado: **implementada** (MVP). Decisões do usuário na seção 12.
 
+> **Modo hub (H12):** o consumidor é um só, com uma credencial, um polling e um webhook para todas
+> as lojas. Desvios D1–D3 na §5; desenho em [DISCOVERY-autenticacao.md](DISCOVERY-autenticacao.md).
+
 ## 1. Visão geral
 
 ```mermaid
@@ -110,9 +113,9 @@ Regras práticas:
 | Tabela | Campos principais | Observação |
 |---|---|---|
 | `app_config` | `key`, `value` | guarda `app_id` (UUID gerado uma vez; vai em `X-App-Id` e `sourceAppId`) |
-| `merchants` | `id` (merchantId do SS, 36–100), `ordering_app_merchant_id` (UUID nosso), `name`, `client_id`, `client_secret`, `get_merchant_url`, `api_key`, `orders_webhook_url`, `status` (AVAILABLE/UNAVAILABLE), `created_at` | `client_secret` em texto: é a chave do HMAC do webhook. Banco local de teste |
+| `merchants` | `id` (merchantId do SS, 36–100), `ordering_app_merchant_id` (UUID nosso), `name`, `get_merchant_url`, `api_key`, `status` (AVAILABLE/UNAVAILABLE), `created_at` | a loja é só um dado, sem credencial própria (H12) |
 | `merchant_reads` | `merchant_id`, `started_at`, `last_read`, `status` (PROCESSING/SUCCESS/FAIL), `more_info`, `ttl`, `payload_json`, `valid` | histórico de leituras; a última válida é o cardápio em uso |
-| `tokens` | `token_hash` (sha256), `merchant_id`, `expires_at` | token em claro nunca é guardado |
+| `tokens` | `token_hash` (sha256), `expires_at` | token em claro nunca é guardado |
 | `orders` | `id` (UUID), `merchant_id`, `display_id`, `type`, `status`, `last_event`, `cancel_pending` (null/`SS`/`APP`), `cancel_request_json`, `payload_json` (Order completo), `created_at`, `updated_at` | o Order é guardado como documento; colunas só para filtro e estado |
 | `events` | `event_id` (UUID), `order_id`, `merchant_id`, `event_type`, `created_at`, `metadata_json`, `origin` (APP/SS/AUTO), `acked_at` | fonte do polling e do webhook; só `acked_at` tira o evento do polling (envios ficam em `webhook_deliveries`) |
 | `received_bodies` | `id`, `order_id`, `action`, `body`, `received_at` | corpos enviados pelo SS, vistos no `make status` |
@@ -125,10 +128,12 @@ Regras práticas:
   `grant_type=client_credentials`. Resposta `TokenResponse`: `access_token` (aleatório, 32 bytes),
   `token_type: "bearer"`, `expires_in` (padrão 3600, `OA_TOKEN_TTL`). Vários tokens podem valer ao mesmo tempo.
 - Credencial inválida ou `grant_type` diferente: `401` com `Error` (a spec só lista 401/503 nessa rota).
-- **Uma credencial por merchant** (exigência da spec). Criada por `make merchant`.
+- **Modo hub (H12, desvio D1):** uma só credencial, `OA_CLIENT_ID`/`OA_CLIENT_SECRET`, obrigatória
+  para subir. O token não pertence a loja nenhuma.
 - Demais rotas: `Authorization: Bearer <token>`; ausente, inválido ou vencido → `401`.
-- Isolamento: `merchantId` em query diferente do merchant do token → `403`; pedido/evento de outro
-  merchant → `404` (não revela existência), como pede o BACKLOG H6.
+- Sem isolamento por loja: polling, ack, pedidos, ações e `merchantStatus` valem para todas.
+- Loja criada pelo `merchantOnboarding` (id desconhecido e válido) ou por `make merchant`.
+- D2: `menuUpdated` recebe `?merchantId=`, dispensável só com uma loja. D3: `ordersWebhookURL` é ignorado.
 - `GET /v1/merchant` do SS: envia `X-API-KEY` quando houver `apiKey` no onboarding.
 - `/sim/*`: sem token, mas só aceita chamadas de `127.0.0.1`; desligável com `OA_SIM_ENABLED=false`.
 
@@ -137,9 +142,9 @@ Regras práticas:
 | Rota | Sucesso | Erros principais | História |
 |---|---|---|---|
 | `POST /oauth/token` | 200 | 401 | H1 |
-| `PUT /v1/merchantOnboarding?merchantId=` | 201 (primeiro cadastro, devolve `MerchantAPIInfo` + `orderingAppMerchantId`) / 204 (atualização) | 400, 401, 403, 404 | H2 |
-| `GET /v1/merchantStatus?merchantId=` | 200 `MerchantStatus` | 401, 403, 404 (nunca lido) | H2 |
-| `POST /v1/menuUpdated` (+ alias `/v1/merchantUpdate`) | 204 | 400, 401 | H2 |
+| `PUT /v1/merchantOnboarding?merchantId=` | 201 (primeiro cadastro, cria a loja se preciso; devolve `MerchantAPIInfo` + `orderingAppMerchantId`) / 204 (atualização) | 400, 401 | H2, H12 |
+| `GET /v1/merchantStatus?merchantId=` | 200 `MerchantStatus` | 401, 404 (loja desconhecida ou nunca lida) | H2 |
+| `POST /v1/menuUpdated?merchantId=` (+ alias `/v1/merchantUpdate`) | 204 | 400, 401, 404 | H2, H12 |
 | `GET /v1/events:polling` | 200 lista de `Event` (máx. 1000) / 204 | 400, 401 | H4 |
 | `POST /v1/events/acknowledgment` | 202 | 400 (>100 itens ou corpo inválido), 401 | H4 |
 | `GET /v1/orders/{orderId}` | 200 `Order` | 401, 404 | H6 |
@@ -156,12 +161,11 @@ Erros sempre `application/problem+json` no schema `Error` (`title`, `status`). C
 
 ## 7. Merchant e cardápio
 
-1. `make merchant MERCHANT_ID=<id do merchant no SS>` cria o merchant e devolve `clientId`/`clientSecret`
-   para configurar no SS. Sem `MERCHANT_ID`, gera um UUID e o SS precisa usar esse id.
-   Opcional: `URL=` e `WEBHOOK=`, para SS que não implementa a chamada de onboarding; a API key vem
-   de `OA_MERCHANT_API_KEY` no ambiente, nunca da linha de comando.
+1. A loja é criada pelo onboarding (id desconhecido) ou por `make merchant [MERCHANT_ID=]`; sem
+   `MERCHANT_ID`, gera um UUID. Opcional: `URL=`; a API key vem de `OA_MERCHANT_API_KEY` no ambiente,
+   nunca da linha de comando. O id tem 36–100 caracteres ASCII.
 2. Onboarding (`PUT /v1/merchantOnboarding`) grava `getMerchantURL.baseURL` (tratado como **URL completa**
-   do endpoint, como a spec descreve: "the URL for accessing the endpoint"), `apiKey` e `ordersWebhookURL`,
+   do endpoint, como a spec descreve: "the URL for accessing the endpoint") e `apiKey` (`ordersWebhookURL` é ignorado, D3),
    e dispara a leitura em segundo plano.
 3. Cardápio de outro merchant (`id` diferente) também é recusado. Leitura: `GET <url>` com `X-API-KEY`, timeout 10 s. Status `PROCESSING` → `SUCCESS` ou `FAIL`
    (`moreInfo` com o HTTP ou os primeiros erros de schema). O JSON é validado contra `Merchant` da spec.
@@ -254,20 +258,20 @@ Regras gerais:
 ## 10. Entrega de eventos
 
 **Polling** (`GET /v1/events:polling`)
-- Devolve eventos do merchant do token, não confirmados, em ordem de criação, até 1000. Nenhum → `204`.
+- Devolve os eventos não confirmados de **todas as lojas** (D1), em ordem de criação, até 1000. Nenhum → `204`.
 - `eventType` (repetível): devolve só esses tipos e **confirma automaticamente os demais**, como a spec manda.
-- `x-polling-merchants`: considera só o merchant do token (a spec diz isso); ids de outros são ignorados.
+- `x-polling-merchants`: quando enviado, filtra as lojas; o auto-ack do `eventType` fica restrito a elas.
 - **Decisão do usuário (Q1):** o webhook só avisa. O evento **só sai do polling com o ack**, mesmo que
   o webhook tenha sido entregue com sucesso. O SS precisa tratar duplicidade pelo `eventId`, como a spec pede.
 
 **Ack** (`POST /v1/events/acknowledgment`): lista de `{id, orderId, eventType}`, até 100. Marca `acked_at`.
-Ack repetido é aceito; ids desconhecidos ou de outro merchant são ignorados e registrados; resposta `202`.
+Ack repetido é aceito; ids desconhecidos são ignorados e registrados; resposta `202`.
 
-**Webhook** (`POST {ordersWebhookURL}`)
-- Só se `OA_WEBHOOK_ENABLED=true` e o merchant tiver `ordersWebhookURL`.
+**Webhook** (`POST {OA_WEBHOOK_URL}`, o mesmo para todas as lojas)
+- Só se `OA_WEBHOOK_ENABLED=true` e houver `OA_WEBHOOK_URL`; sem ela, só polling.
 - Corpo: o `Event` em JSON compacto; os bytes assinados são exatamente os bytes enviados.
 - Cabeçalhos: `Content-Type: application/json`, `X-App-Id: <app_id>`, `X-App-MerchantId: <merchantId>`,
-  `X-App-Signature: hex minúsculo de HMAC-SHA256(client_secret, corpo)`.
+  `X-App-Signature: hex minúsculo de HMAC-SHA256(OA_CLIENT_SECRET, corpo)`.
 - Sucesso: `200` ou `204`. Falha (outro status, timeout 5 s, erro de rede): até 3 tentativas
   (esperas de 1 s e 5 s), todas registradas em `webhook_deliveries`. Com sucesso ou falha, o evento continua no polling até o ack.
 - Envio em tarefa de fundo: a ação do SS recebe o `202` sem esperar o webhook; a ordem dos eventos
@@ -277,7 +281,7 @@ Ack repetido é aceito; ids desconhecidos ou de outro merchant são ignorados e 
 
 Rotas `/sim/*` (tag "Simulador – fora da spec", visíveis no Swagger `/docs`): merchants, leitura do
 cardápio, pedidos, ações do app e status. O `make` chama essas rotas via `python -m oa.cli`.
-`MERCHANT=` é opcional quando existe um único merchant.
+`MERCHANT=` é opcional quando existe uma única loja; em `make pedido(s)` com várias, uma é sorteada e mostrada.
 
 | Comando | Efeito |
 |---|---|
@@ -285,7 +289,7 @@ cardápio, pedidos, ações do app e status. O `make` chama essas rotas via `pyt
 | `make run` | sobe a API em `0.0.0.0:8100` |
 | `make test` / `make lint` | testes / ruff |
 | `make reset` | apaga `data/oa.sqlite` (só dados de teste locais) |
-| `make merchant [MERCHANT_ID= NOME= URL= WEBHOOK=]` | cria merchant e credencial; mostra `clientId`, `clientSecret`, `X-App-Id` |
+| `make merchant [MERCHANT_ID= NOME= URL=]` | cria a loja (sem credencial); mostra `merchantId` e `X-App-Id` |
 | `make cardapio [MERCHANT=]` | força a leitura de `GET /v1/merchant` e mostra o resultado |
 | `make pedido [TIPO=DELIVERY ENTREGA=MERCHANT PAGAMENTO=CREDIT MERCHANT=]` | gera pedido + `CREATED` |
 | `make pedidos N=10 [TIPO=]` | gera N pedidos (tipo aleatório entre os oferecidos se `TIPO` vazio) |
@@ -297,7 +301,7 @@ cardápio, pedidos, ações do app e status. O `make` chama essas rotas via `pyt
 
 `PEDIDO=` aceita o UUID ou o `displayId`.
 
-Variáveis (`.env.example`): `OA_PORT=8100`, `OA_PUBLIC_BASE_URL`, `OA_DB_PATH`, `OA_TOKEN_TTL=3600`,
+Variáveis (`.env.example`): `OA_CLIENT_ID` e `OA_CLIENT_SECRET` (obrigatórias), `OA_WEBHOOK_URL`, `OA_PORT=8100`, `OA_PUBLIC_BASE_URL`, `OA_DB_PATH`, `OA_TOKEN_TTL=3600`,
 `OA_WEBHOOK_ENABLED=true`, `OA_WEBHOOK_TIMEOUT=5`, `OA_WEBHOOK_RETRIES=3`, `OA_TAXA_ENTREGA=5.00`,
 `OA_AUTO_AVANCO=false`, `OA_AUTO_INTERVALO=10`,
 `OA_SIM_ENABLED=true`, `OA_MERCHANT_API_KEY` (opcional).
@@ -313,7 +317,7 @@ não aceita nem nega pedido de cancelamento; isso fica só nos comandos manuais 
 |---|---|---|
 | Q1 | Evento entregue por webhook com sucesso (200/204) deve sair do polling? A spec diz que ack não se aplica a webhook, mas não diz se o evento continua no polling. | **Decidido pelo usuário: não sai.** O webhook só avisa; o evento só sai do polling com o ack. Sem configuração. |
 | Q2 | Ações opcionais fora do previsto (`preparing` em DELIVERY, `pickedUp` fora de TAKEOUT, `delivered` com entrega MARKETPLACE): recusar ou aceitar? | **Decidido pelo usuário: recusar** (422). Sem configuração. |
-| Q3 | Quem define o `merchantId`? A spec diz que é do SS, mas a credencial precisa existir antes do onboarding. | **Decidido pelo usuário:** pode ser informado em `make merchant MERCHANT_ID=`; sem ele, a API gera um. |
+| Q3 | Quem define o `merchantId`? | **Decidido pelo usuário:** vem do SS (onboarding) ou de `make merchant MERCHANT_ID=`; sem ele, a API gera um. |
 | Q4 | Cardápio lido que não passa na validação da spec: usar assim mesmo ou não? | **Decidido pelo usuário: não usar**, tem que seguir a spec (status FAIL com os erros); pedidos usam o último válido ou o de exemplo. |
 | Q5 | Pedido de cancelamento feito pelo SS, com avanço automático ligado: aceitar ou negar? | **Decidido pelo usuário: nenhum dos dois, por enquanto.** O automático não toca em cancelamento; o pedido fica esperando `make aceitar/negar-cancelamento`. |
 

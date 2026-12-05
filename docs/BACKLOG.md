@@ -4,7 +4,7 @@
 Como integrador, quero obter um token para chamar a API.
 - Credencial válida em `POST /oauth/token` devolve token no formato da spec.
 - Credencial inválida devolve 401; rota protegida sem token válido devolve 401.
-- Um token não acessa dados de outro merchant.
+- ~~Um token não acessa dados de outro merchant.~~ Substituído pela H12.
 
 ## H2. Vincular merchant e ler cardápio
 - `merchantOnboarding` guarda URL e API key do merchant.
@@ -20,14 +20,14 @@ Como integrador, quero obter um token para chamar a API.
 ## H4. Entregar eventos por polling
 - Eventos pendentes voltam no polling até receberem ack; depois não voltam.
 - Sem eventos, resposta conforme a spec; filtros `eventType` e `x-polling-merchants` funcionam.
-- Só aparecem eventos do merchant autenticado.
+- ~~Só aparecem eventos do merchant autenticado.~~ Substituído pela H12.
 
 ## H5. Entregar eventos por webhook
 - Cada evento é enviado a `POST /v1/newEvent` com os cabeçalhos da spec e assinatura HMAC correta.
 - Falha no envio fica registrada e o evento continua disponível no polling.
 
 ## H6. Consultar o pedido
-- `GET /v1/orders/{orderId}` devolve o pedido completo; pedido inexistente ou de outro merchant devolve 404.
+- `GET /v1/orders/{orderId}` devolve o pedido completo; pedido inexistente devolve 404 (o isolamento por merchant saiu na H12).
 
 ## H7. Mudar status do pedido
 - Cada ação válida muda o status e gera o evento correspondente.
@@ -47,3 +47,33 @@ Como integrador, quero obter um token para chamar a API.
 
 ## H11. Independência do alvo
 - Qualquer Software Service conforme a spec funciona só com configuração (credencial, URL, API key).
+
+## H12. Modo hub (requisito do usuário)
+Como consumidor único (hub) de várias lojas, quero uma só credencial e um só webhook, para testar sem
+cadastrar credencial por loja. Desenho: [DISCOVERY-autenticacao.md](DISCOVERY-autenticacao.md); tarefas T33–T37.
+
+Credencial
+- `OA_CLIENT_ID` e `OA_CLIENT_SECRET` no `.env` valem em `POST /oauth/token` e continuam valendo após `make reset`.
+- Credencial errada ou rota protegida sem token válido devolve 401.
+- Sem essas variáveis, a API não sobe e diz quais faltam.
+
+Lojas
+- `merchantOnboarding` com id válido ainda desconhecido cria a loja, sem duplicar se repetido; `make merchant` cria loja sem gerar credencial.
+- Cada loja mantém o próprio cardápio; sem cardápio válido, usa o de exemplo e avisa.
+- `make pedido MERCHANT=<id>` gera para a loja indicada; id desconhecido dá mensagem clara. Sem `MERCHANT` e com várias lojas, uma é sorteada e mostrada.
+- Sem nenhuma loja, `make pedido` explica como criar uma.
+- `menuUpdated` usa `?merchantId=`; só é dispensável quando há uma única loja, e com várias e sem o parâmetro é recusado.
+
+Acesso a todas as lojas
+- Com um único token, o polling devolve eventos de todas as lojas; `x-polling-merchants`, quando enviado, filtra.
+- Ack, consulta do pedido, ações de status e cancelamento e `merchantStatus` funcionam para qualquer loja.
+- Eventos continuam no polling até o ack.
+
+Webhook
+- Eventos de todas as lojas vão para `OA_WEBHOOK_URL`, assinados com `OA_CLIENT_SECRET` e com `X-App-MerchantId` da loja do evento.
+- `ordersWebhookURL` do onboarding é ignorado. Sem `OA_WEBHOOK_URL`, há só polling.
+
+Entrega
+- O formato de pedido, evento e cabeçalhos continua o da 1.7.1; README e `.env.example` descrevem o modo hub e os desvios D1–D3.
+- Banco da versão anterior: o README manda rodar `make reset` (sem migração).
+- H2–H11 continuam passando, salvo os critérios substituídos acima.

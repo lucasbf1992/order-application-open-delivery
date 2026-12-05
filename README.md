@@ -1,7 +1,7 @@
 # Order Application Open Delivery
 
 API que faz o papel de **Ordering Application** (app de pedidos) no padrão
-**Open Delivery v1.7.1**, para testar um **Software Service** (PDV/ERP/sistema de loja).
+**Open Delivery v1.7.1**, para testar um **Software Service** (PDV/ERP/sistema de loja ou um **hub** de várias lojas).
 Python 3.14, FastAPI e SQLite. É uma ferramenta de teste local, não um serviço de produção.
 
 ## Subir
@@ -10,33 +10,53 @@ Precisa do [uv](https://docs.astral.sh/uv/).
 
 ```bash
 make setup
-cp .env.example .env   # opcional
+cp .env.example .env   # obrigatório: preencha OA_CLIENT_ID e OA_CLIENT_SECRET
 make run               # http://localhost:8100  (Swagger em /docs)
 ```
+
+> **Vindo da versão anterior?** Rode `make reset` antes de subir: o banco antigo não é migrado.
+
+## Modo hub
+
+O consumidor é um só (o hub) e atende qualquer loja:
+
+- **uma credencial** (`OA_CLIENT_ID` e `OA_CLIENT_SECRET` no `.env`) para todas as lojas, mantida
+  mesmo após `make reset`;
+- o **polling**, o ack, a consulta de pedido e as ações valem para todas as lojas; o cabeçalho
+  `x-polling-merchants` filtra o polling;
+- **um webhook** (`OA_WEBHOOK_URL`) recebe os eventos de todas, assinado com `OA_CLIENT_SECRET`;
+  a loja vem em `X-App-MerchantId`;
+- a loja é criada pelo `PUT /v1/merchantOnboarding` do hub ou por `make merchant`.
+
+### Desvios da spec 1.7.1
+
+| # | Aqui | Na spec |
+|---|---|---|
+| D1 | uma credencial e um polling para todas as lojas | uma credencial por loja |
+| D2 | `POST /v1/menuUpdated?merchantId=` (dispensável com uma só loja) | a loja vem do token |
+| D3 | `ordersWebhookURL` do onboarding é ignorado | webhook informado por loja |
+
+O formato de pedido, evento e cabeçalhos é o da 1.7.1.
 
 ## Roteiro para testar seu sistema
 
 Deixe o `make run` aberto e use outro terminal.
 
-1. **Crie o merchant** (a loja). Sem `MERCHANT_ID`, um id é gerado e seu sistema precisa usá-lo.
+1. **Configure no seu sistema** a URL base `http://localhost:8100` e a credencial do `.env`.
+   O `X-App-Id` aparece no `make merchant`.
 
-   ```bash
-   make merchant MERCHANT_ID=<id da loja no seu sistema>
-   ```
-
-2. **Configure no seu sistema** a URL base `http://localhost:8100`, o `clientId`, o `clientSecret`
-   e o `X-App-Id` mostrados.
-
-3. **Ligue o cardápio e o webhook**, de um destes jeitos:
-   - seu sistema chama `PUT /v1/merchantOnboarding`; ou
-   - você informa na criação: `make merchant ... URL=<URL completa do GET /v1/merchant>`
-     `WEBHOOK=<URL completa do newEvent>`. A API key do seu sistema, se houver, vai em
+2. **Crie as lojas**, de um destes jeitos:
+   - seu sistema chama `PUT /v1/merchantOnboarding?merchantId=<id da loja>`; ou
+   - `make merchant [MERCHANT_ID=<id>] [NOME=] [URL=<URL completa do GET /v1/merchant>]`. Sem
+     `MERCHANT_ID`, um id é gerado. A API key do seu sistema, se houver, vai em
      `OA_MERCHANT_API_KEY` no `.env`.
 
-   `make cardapio` força a leitura e mostra o resultado. Sem cardápio válido na spec, os pedidos
-   saem do [cardápio de exemplo](src/oa/data/cardapio_exemplo.json), com ids próprios.
+3. **Leia o cardápio** de cada loja: o onboarding já lê; `make cardapio MERCHANT=<id>` força a
+   leitura. Sem cardápio válido na spec, os pedidos saem do
+   [cardápio de exemplo](src/oa/data/cardapio_exemplo.json), com ids próprios.
 
-4. **Gere pedidos** e deixe seu sistema agir (`confirm`, `dispatch` etc.).
+4. **Gere pedidos** (`make pedido MERCHANT=<id>`) e deixe seu sistema agir (`confirm`, `dispatch`
+   etc.). Sem `MERCHANT` e com várias lojas, uma é sorteada e mostrada.
 
 ## Comandos
 
@@ -54,7 +74,8 @@ Deixe o `make run` aberto e use outro terminal.
 | `make reset` | apaga o banco de teste |
 | `make test` / `make lint` | testes e lint |
 
-`PEDIDO` aceita o UUID ou o número curto (`0001`). Com mais de um merchant, use `MERCHANT=<id>`.
+`PEDIDO` aceita o UUID ou o número curto (`0001`). Como o número recomeça em cada loja, use o UUID
+quando ele se repetir. `make cardapio` pede `MERCHANT=<id>` quando há várias lojas.
 
 ## Comportamentos que podem surpreender
 
@@ -69,7 +90,7 @@ Deixe o `make run` aberto e use outro terminal.
   retirada (`TAKEOUT`); `delivered` só em entrega feita pela loja.
 - O avanço automático só conclui pedidos entregues ou retirados e marca a entrega do marketplace.
   Nunca age pelo seu sistema nem mexe em cancelamento.
-- Webhook: assinado em `X-App-Signature` (HMAC-SHA256 do corpo com o `clientSecret`), 3 tentativas.
+- Webhook: assinado em `X-App-Signature` (HMAC-SHA256 do corpo com `OA_CLIENT_SECRET`), 3 tentativas.
 - As rotas `/sim/*` (usadas pelo `make`) são fora da spec e só aceitam chamadas da própria máquina.
 
 ## Documentação

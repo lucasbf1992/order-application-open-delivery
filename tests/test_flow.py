@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from conftest import MENU_URL, MERCHANT_ID, WEBHOOK_URL, new_order, register
+from conftest import CREDENTIALS, MENU_URL, MERCHANT_ID, WEBHOOK_URL, new_order, register
 from oa import spec
 from oa.services import auto, webhook
 
@@ -158,7 +158,8 @@ async def test_direct_cancellation(client, auth):
 
 
 async def test_webhook_is_signed_ordered_and_keeps_event_in_polling(app, client, software_service):
-    credentials, auth = await register(client, ordersWebhookURL=WEBHOOK_URL)
+    app.state.context.settings.webhook_url = WEBHOOK_URL
+    store, auth = await register(client)
     order_id = await new_order(client)
     await action(client, auth, order_id, "confirm")
     await app.state.context.webhooks.drain()
@@ -166,16 +167,17 @@ async def test_webhook_is_signed_ordered_and_keeps_event_in_polling(app, client,
     calls = software_service["webhook"].calls
     assert [json.loads(c.request.content)["eventType"] for c in calls] == ["CREATED", "CONFIRMED"]
     request = calls[0].request
-    expected = webhook.sign(credentials["clientSecret"], request.content)
+    expected = webhook.sign(CREDENTIALS["client_secret"], request.content)
     assert request.headers["X-App-Signature"] == expected
-    assert request.headers["X-App-Id"] == credentials["X-App-Id"]
+    assert request.headers["X-App-Id"] == store["X-App-Id"]
     assert request.headers["X-App-MerchantId"] == MERCHANT_ID
     assert await types(client, auth) == ["CREATED", "CONFIRMED"]
 
 
 async def test_failed_webhook_is_recorded_and_event_stays(app, client, software_service):
     software_service["webhook"].respond(500)
-    _, auth = await register(client, ordersWebhookURL=WEBHOOK_URL)
+    app.state.context.settings.webhook_url = WEBHOOK_URL
+    _, auth = await register(client)
     order_id = await new_order(client)
     await app.state.context.webhooks.drain()
 

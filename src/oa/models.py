@@ -23,12 +23,8 @@ class Merchant(Base):
     id: Mapped[str] = mapped_column(primary_key=True)
     ordering_app_merchant_id: Mapped[str]
     name: Mapped[str]
-    client_id: Mapped[str] = mapped_column(unique=True)
-    # Em texto porque é a chave do HMAC do webhook.
-    client_secret: Mapped[str]
     get_merchant_url: Mapped[str | None]
     api_key: Mapped[str | None]
-    orders_webhook_url: Mapped[str | None]
     status: Mapped[str] = mapped_column(default="AVAILABLE")
     onboarded: Mapped[bool] = mapped_column(default=False)
     order_count: Mapped[int] = mapped_column(default=0)
@@ -52,7 +48,6 @@ class Token(Base):
     __tablename__ = "tokens"
 
     token_hash: Mapped[str] = mapped_column(primary_key=True)
-    merchant_id: Mapped[str] = mapped_column(ForeignKey("merchants.id"))
     expires_at: Mapped[float]
 
 

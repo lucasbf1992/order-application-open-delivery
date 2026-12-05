@@ -11,7 +11,7 @@ import httpx
 
 from oa.config import Settings
 from oa.db import Sessions
-from oa.models import Event, Merchant, WebhookDelivery
+from oa.models import Event, WebhookDelivery
 
 RETRY_DELAYS = (1, 5, 30)
 logger = logging.getLogger("oa.webhook")
@@ -34,7 +34,7 @@ class WebhookSender:
         self._last_by_order: dict[str, asyncio.Task[None]] = {}
 
     def enqueue(self, event: Event) -> None:
-        if not self._settings.webhook_enabled:
+        if not (self._settings.webhook_enabled and self._settings.webhook_url):
             return
         previous = self._last_by_order.get(event.order_id)
         task = asyncio.create_task(self._send_after(previous, event))
@@ -68,20 +68,17 @@ class WebhookSender:
     async def _send_after(self, previous: asyncio.Task[None] | None, event: Event) -> None:
         if previous:
             await asyncio.wait([previous])
-        async with self._sessions() as session:
-            merchant = await session.get_one(Merchant, event.merchant_id)
-        if not merchant.orders_webhook_url:
-            return
+        url = self._settings.webhook_url
         body = json.dumps(event.payload, separators=(",", ":"), ensure_ascii=False).encode()
         headers = {
             "Content-Type": "application/json",
             "X-App-Id": self._app_id,
-            "X-App-MerchantId": merchant.id,
-            "X-App-Signature": sign(merchant.client_secret, body),
+            "X-App-MerchantId": event.merchant_id,
+            "X-App-Signature": sign(self._settings.client_secret, body),
         }
         attempts = self._settings.webhook_retries
         for attempt in range(1, attempts + 1):
-            if await self._attempt(event, merchant.orders_webhook_url, body, headers, attempt):
+            if await self._attempt(event, url, body, headers, attempt):
                 return
             if attempt < attempts:
                 await asyncio.sleep(RETRY_DELAYS[min(attempt, len(RETRY_DELAYS)) - 1])
