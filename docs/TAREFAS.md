@@ -3,7 +3,7 @@
 Ordem de execução de cima para baixo. Cada tarefa entrega código + testes e deixa `make test` e
 `make lint` verdes e segue os princípios de código da ARQUITETURA §3.1 (simples, SOLID com bom senso,
 nenhuma interface sem justificativa). Referências: [ARQUITETURA.md](ARQUITETURA.md) (seção entre parênteses) e
-[BACKLOG.md](BACKLOG.md) (história). **Estado: T01–T32 implementadas**; falta revisão e QA.
+[BACKLOG.md](BACKLOG.md) (história). **Estado: T01–T32 concluídas** (revisão, QA e conferência do PO no commit c128106).
 
 ## Fase 0 – Base
 
