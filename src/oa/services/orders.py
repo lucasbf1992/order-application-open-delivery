@@ -62,20 +62,32 @@ def _example_menu() -> dict[str, Any]:
     return json.loads(order_factory.EXAMPLE_PATH.read_text(encoding="utf-8"))
 
 
+async def open_store(
+    context: Context, session: AsyncSession, merchant_id: str | None
+) -> tuple[Merchant, dict[str, Any], str | None]:
+    """Loja aberta que recebe os pedidos (a indicada ou uma sorteada), o cardápio e o aviso."""
+    for merchant in await merchants.candidates(session, merchant_id):
+        # A releitura de um cardápio vencido pode fechar a loja: então tenta a próxima.
+        menu, warning = await load_menu(context, session, merchant)
+        if merchant.status == "AVAILABLE":
+            return merchant, menu, warning
+    if merchant_id:
+        raise BadRequest(f"A loja {merchant_id} está fechada (status UNAVAILABLE)")
+    raise BadRequest("Todas as lojas estão fechadas (status UNAVAILABLE): reabra ao menos uma")
+
+
 async def create_batch(
     context: Context,
     session: AsyncSession,
-    merchant: Merchant,
+    merchant_id: str | None,
     *,
     quantity: int,
     order_type: str | None,
     delivered_by: str,
     payment: str,
 ) -> tuple[list[Order], str | None]:
-    """Gera os pedidos lendo o cardápio uma única vez. Devolve também o aviso sobre ele."""
-    menu, warning = await load_menu(context, session, merchant)
-    if merchant.status != "AVAILABLE":
-        raise BadRequest("O merchant está fechado (status UNAVAILABLE)")
+    """Gera os pedidos de uma loja lendo o cardápio uma única vez. Devolve também o aviso."""
+    merchant, menu, warning = await open_store(context, session, merchant_id)
     created = [
         await _create(
             context,

@@ -74,6 +74,8 @@ Implementadas no branch `feat/modo-hub`; falta revisão, QA e conferência do PO
 | T35 | Loja como dado: onboarding cria a loja se não existir; `make merchant` só cria a loja (sem credencial); `menuUpdated` usa `?merchantId=` (D2), opcional quando há uma loja só | loja criada pelo onboarding recebe pedido | H12 |
 | T36 | Webhook único: sempre `OA_WEBHOOK_URL`, assinado com `OA_CLIENT_SECRET`, `X-App-MerchantId` da loja do evento; `ordersWebhookURL` do onboarding é ignorado | teste confere URL, cabeçalho e assinatura para eventos de duas lojas | H12 |
 | T37 | Ajustar testes de isolamento antigos (H1, H4, H6) aos novos critérios; README e `.env.example` com o roteiro do hub e os desvios D1–D3 | `make test` e `make lint` verdes; roteiro executado do zero | H12 |
+| T38 | Sorteio de `make pedido(s)` só entre lojas abertas; mensagens para loja fechada e para todas fechadas | testes com loja fechada por `menuUpdated` e pela releitura do cardápio | H12 |
+| T39 | Tokens anteriores deixam de valer quando a credencial muda | testes de troca, reinício sem troca e banco da versão anterior | H12 |
 
 ## Depois do MVP (não estimado)
 

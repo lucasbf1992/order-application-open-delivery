@@ -78,18 +78,20 @@ async def read_menu(body: MerchantRef, context: Ctx, session: Session) -> dict[s
 
 @router.post("/pedidos", status_code=201)
 async def new_orders(body: NewOrders, context: Ctx, session: Session) -> dict[str, Any]:
-    merchant = await merchants.pick(session, body.merchantId)
     created, warning = await orders.create_batch(
         context,
         session,
-        merchant,
+        body.merchantId,
         quantity=body.quantity,
         order_type=body.type,
         delivered_by=body.deliveredBy,
         payment=body.payment,
     )
     return {
-        "merchant": {"merchantId": merchant.id, "name": created[0].payload["merchant"]["name"]},
+        "merchant": {
+            "merchantId": created[0].merchant_id,
+            "name": created[0].payload["merchant"]["name"],
+        },
         "orders": [_summary(order) for order in created],
         "warnings": [warning] if warning else [],
     }

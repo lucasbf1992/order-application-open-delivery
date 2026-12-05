@@ -115,7 +115,7 @@ Regras práticas:
 | `app_config` | `key`, `value` | guarda `app_id` (UUID gerado uma vez; vai em `X-App-Id` e `sourceAppId`) |
 | `merchants` | `id` (merchantId do SS, 36–100), `ordering_app_merchant_id` (UUID nosso), `name`, `get_merchant_url`, `api_key`, `status` (AVAILABLE/UNAVAILABLE), `created_at` | a loja é só um dado, sem credencial própria (H12) |
 | `merchant_reads` | `merchant_id`, `started_at`, `last_read`, `status` (PROCESSING/SUCCESS/FAIL), `more_info`, `ttl`, `payload_json`, `valid` | histórico de leituras; a última válida é o cardápio em uso |
-| `tokens` | `token_hash` (sha256), `expires_at` | token em claro nunca é guardado |
+| `tokens` | `token_hash` (HMAC-SHA256), `expires_at` | token em claro nunca é guardado; a chave do HMAC fica em `app_config` (`token_key`) |
 | `orders` | `id` (UUID), `merchant_id`, `display_id`, `type`, `status`, `last_event`, `cancel_pending` (null/`SS`/`APP`), `cancel_request_json`, `payload_json` (Order completo), `created_at`, `updated_at` | o Order é guardado como documento; colunas só para filtro e estado |
 | `events` | `event_id` (UUID), `order_id`, `merchant_id`, `event_type`, `created_at`, `metadata_json`, `origin` (APP/SS/AUTO), `acked_at` | fonte do polling e do webhook; só `acked_at` tira o evento do polling (envios ficam em `webhook_deliveries`) |
 | `received_bodies` | `id`, `order_id`, `action`, `body`, `received_at` | corpos enviados pelo SS, vistos no `make status` |
@@ -137,6 +137,10 @@ Regras práticas:
   `[::1]`, com ou sem porta (`403` para os demais ou sem `Host`), contra DNS rebinding. É um
   middleware próprio (`api/network.py`), e não o `TrustedHostMiddleware`, para responder no schema
   `Error`, dizer como liberar e registrar a recusa. Com segredo próprio, não há filtro de `Host`.
+- Troca de credencial: a chave dos tokens é derivada de `OA_CLIENT_ID` e `OA_CLIENT_SECRET` (scrypt
+  com sal) e guardada com o sal. Na subida, se a credencial não confere, gera-se sal e chave novos:
+  os tokens anteriores passam a dar `401`. Quem tiver o arquivo do banco pode tentar adivinhar um
+  segredo fraco; use um longo e aleatório.
 - Banco de versão anterior (tabelas diferentes): a API não sobe e manda rodar `make reset`.
 - Demais rotas: `Authorization: Bearer <token>`; ausente, inválido ou vencido → `401`.
 - Sem isolamento por loja: polling, ack, pedidos, ações e `merchantStatus` valem para todas.
@@ -289,7 +293,7 @@ Ack repetido é aceito; ids desconhecidos são ignorados e registrados; resposta
 
 Rotas `/sim/*` (tag "Simulador – fora da spec", visíveis no Swagger `/docs`): merchants, leitura do
 cardápio, pedidos, ações do app e status. O `make` chama essas rotas via `python -m oa.cli`.
-`MERCHANT=` é opcional quando existe uma única loja; em `make pedido(s)` com várias, uma é sorteada e mostrada.
+`MERCHANT=` é opcional quando existe uma única loja; em `make pedido(s)` com várias, uma loja aberta é sorteada e mostrada.
 
 | Comando | Efeito |
 |---|---|

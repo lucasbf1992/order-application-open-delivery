@@ -18,7 +18,7 @@ async def token(
     grant_type: Annotated[str, Form()] = "",
 ) -> dict[str, Any]:
     access_token = await tokens.issue(
-        session, context.settings, client_id, client_secret, grant_type
+        session, context.settings, context.token_key, client_id, client_secret, grant_type
     )
     response = {
         "access_token": access_token,

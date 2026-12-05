@@ -22,7 +22,8 @@ make run               # http://localhost:8100  (Swagger em /docs)
 O consumidor é um só (o hub) e atende qualquer loja:
 
 - **uma credencial** (`OA_CLIENT_ID` e `OA_CLIENT_SECRET` no `.env`) para todas as lojas, mantida
-  mesmo após `make reset`;
+  mesmo após `make reset`; ao trocá-la, reinicie a API e peça um token novo: os anteriores passam a
+  dar 401;
 - o **polling**, o ack, a consulta de pedido e as ações valem para todas as lojas; o cabeçalho
   `x-polling-merchants` filtra o polling;
 - **um webhook** (`OA_WEBHOOK_URL`) recebe os eventos de todas, assinado com `OA_CLIENT_SECRET`;
@@ -89,7 +90,7 @@ Deixe o `make run` aberto e use outro terminal.
    [cardápio de exemplo](src/oa/data/cardapio_exemplo.json), com ids próprios.
 
 4. **Gere pedidos** (`make pedido MERCHANT=<id>`) e deixe seu sistema agir (`confirm`, `dispatch`
-   etc.). Sem `MERCHANT` e com várias lojas, uma é sorteada e mostrada.
+   etc.). Sem `MERCHANT` e com várias lojas, uma das abertas é sorteada e mostrada.
 
 ## Comandos
 
