@@ -11,7 +11,7 @@ from conftest import CREDENTIALS, MENU_URL, MERCHANT_ID, WEBHOOK_URL, new_order,
 from oa import spec
 from oa.config import Settings
 from oa.main import create_app
-from oa.services import webhook
+from oa.services import merchants, webhook
 
 OTHER_ID = str(uuid.uuid4())
 INFO = {"getMerchantURL": {"baseURL": MENU_URL}, "ordersWebhookURL": "http://ss.test/ignorado"}
@@ -125,6 +125,20 @@ async def test_onboarding_creates_the_store_once(client, software_service, menu)
     assert [m["merchantId"] for m in status["merchants"]] == [MERCHANT_ID]
     assert read.json()["status"] == "SUCCESS"
     assert await new_order(client)
+
+
+async def test_onboarding_that_loses_the_race_reuses_the_store(app, client, monkeypatch):
+    await register(client)
+    async with app.state.context.sessions() as session:
+        real_get, calls = session.get, []
+
+        async def stale_get(*args):
+            calls.append(args)
+            return None if len(calls) == 1 else await real_get(*args)
+
+        monkeypatch.setattr(session, "get", stale_get)
+
+        assert (await merchants.get_or_create(session, MERCHANT_ID)).id == MERCHANT_ID
 
 
 @pytest.mark.parametrize("merchant_id", ["curto", "ç" * 40, "x" * 101])
