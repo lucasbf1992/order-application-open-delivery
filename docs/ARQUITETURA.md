@@ -17,7 +17,7 @@ flowchart LR
     WK["Workers: webhook e avanço automático"]
     DB[("SQLite")]
   end
-  CLI["make / python -m oa.cli"] -->|HTTP localhost| SIM
+  CLI["make / python -m app.cli"] -->|HTTP localhost| SIM
   SS["Software Service testado"] -->|"token, onboarding, polling, ack, ações"| API
   API -->|GET /v1/merchant + X-API-KEY| SS
   WK -->|POST newEvent assinado| SS
@@ -55,32 +55,55 @@ order-application-open-delivery/
 ├── Makefile
 ├── pyproject.toml / uv.lock
 ├── .env.example
-├── src/oa/
-│   ├── main.py            # cria o app, lifespan (tabelas, app_id, workers)
-│   ├── config.py          # Settings (OA_*)
-│   ├── db.py              # engine e sessão
-│   ├── models.py          # tabelas SQLAlchemy
-│   ├── context.py         # dependências criadas na subida
-│   ├── clock.py           # datas UTC
-│   ├── spec.py            # carrega o YAML e valida JSON contra components/schemas/*
-│   ├── errors.py          # respostas application/problem+json (Error, CancellationError)
-│   ├── schemas.py         # Pydantic: corpos recebidos
-│   ├── api/               # rotas da spec: auth, merchant, events, orders, cancellation
-│   ├── sim/               # rotas /sim/* e cli.py (cliente usado pelo make)
-│   ├── services/
-│   │   ├── tokens.py
-│   │   ├── merchants.py   # onboarding, leitura de GET /v1/merchant, menuUpdated
-│   │   ├── catalog.py     # navega serviço→menu→categoria→oferta→item/opções
-│   │   ├── orders.py        # cria pedidos e aplica ações
-│   │   ├── order_factory.py
-│   │   ├── state_machine.py
-│   │   ├── events.py      # cria evento, atualiza lastEvent, agenda entrega
-│   │   ├── webhook.py     # assina, envia, retenta, registra
-│   │   └── auto.py        # avanço automático (H10)
+├── app/                       # pacote da aplicação (sem pasta src)
+│   ├── main.py                # cria o FastAPI, middlewares, rotas e lifespan
+│   ├── __main__.py            # `make run`: confere o banco e sobe o uvicorn
+│   ├── cli.py                 # cliente do make: chama /sim na API em execução
+│   ├── api/                   # camada HTTP
+│   │   ├── deps.py            # Depends: sessão, autenticação, serviços (cadeia)
+│   │   ├── network.py         # guarda do segredo padrão (origem e Host)
+│   │   ├── presenters.py      # formato das respostas a partir dos modelos
+│   │   └── routes/            # auth, merchant, events, orders, simulator (só HTTP)
+│   ├── services/              # regras de negócio (sem FastAPI, sem httpx, sem SQL)
+│   │   ├── auth_service.py    # credencial do hub, tokens e chave derivada
+│   │   ├── merchant_service.py# loja: cadastro, onboarding, status, menuUpdated
+│   │   ├── menu_service.py    # leitura de GET /v1/merchant e registro das tentativas
+│   │   ├── order_creation.py  # gera pedidos de teste a partir do cardápio (H3, H12)
+│   │   ├── order_service.py   # consulta e ações do pedido (máquina de estados)
+│   │   ├── event_service.py   # cria, publica, polling e ack de eventos
+│   │   ├── webhook_service.py # fila por pedido, assinatura, tentativas, registro
+│   │   ├── auto_advance.py    # avanço automático (H10), nunca cancelamento (Q5)
+│   │   ├── simulator_service.py # consultas do /sim (pedido, webhooks, corpos recebidos)
+│   │   ├── startup.py         # app_id gerado uma vez
+│   │   ├── catalog.py         # navega serviço→menu→categoria→oferta→item/opções
+│   │   ├── order_factory.py   # monta o Order a partir do cardápio
+│   │   └── state_machine.py   # transições como tabela de dados
+│   ├── repositories/          # acesso ao banco: consultas e gravações, sem regra
+│   ├── clients/               # HTTP de saída: cardápio (GET /v1/merchant) e webhook
+│   ├── models/                # tabelas SQLAlchemy, um arquivo por assunto
+│   ├── schemas/               # Pydantic: corpos recebidos (spec) e do simulador
+│   ├── core/                  # config, database, errors, security, spec, clock
 │   └── data/cardapio_exemplo.json   # Merchant válido na spec
 ├── tests/
-└── data/oa.sqlite         # gerado, fora do git
+│   ├── conftest.py            # fixtures: app, cliente, SS falso (respx)
+│   ├── unit/                  # sem rotas: catálogo, fábrica, máquina, spec, cli, camadas
+│   └── integration/           # rotas com a API e o SS falso
+└── data/oa.sqlite             # gerado, fora do git
 ```
+
+Dependências permitidas (testadas em `tests/unit/test_layers.py`):
+
+```
+api/routes → api/deps → services → repositories → models
+                      ↘ clients        ↘ core
+```
+
+- `routes` não importa repositórios, clientes HTTP nem SQL; só recebe um serviço pelo `Depends`.
+- `services` não importa FastAPI nem `httpx`. Consultas ficam em `repositories`.
+- Só `clients/` e `cli.py` usam `httpx`; só `repositories/`, `models/` e `core/database.py` fazem consultas.
+- Recursos de vida longa (banco, cliente HTTP, webhook) são criados no `lifespan` e expostos em
+  `app.state`; configuração vem de `get_settings()` (cacheada). Testes trocam a configuração por
+  `app.dependency_overrides`.
 
 ### 3.1 Princípios de código (regra do usuário)
 
@@ -89,13 +112,14 @@ Código limpo, SOLID aplicado com bom senso, simples de entender e de manter.
 
 | Princípio | Como aplicar aqui | O que evitar |
 |---|---|---|
-| Responsabilidade única (S) | Rotas só traduzem HTTP ↔ serviço (validar entrada, chamar uma função, montar resposta). Regra de negócio fica em `services/`, um módulo por assunto (§3). | Regra de negócio dentro da rota; módulo "utils" genérico. |
+| Responsabilidade única (S) | Rotas só traduzem HTTP ↔ serviço (validar entrada, chamar um serviço, montar resposta). Regra de negócio fica em `services/`, um módulo por assunto; consultas, em `repositories/`. | Regra de negócio dentro da rota; SQL dentro do serviço; módulo "utils" genérico. |
 | Aberto/fechado (O) | Transições ficam numa **tabela de dados** em `state_machine.py`; nova ação = nova linha, não novo `if`. | Hierarquia de classes de estado (padrão State) para 10 estados. |
 | Liskov (L) e segregação (I) | Só se aplicam se surgir herança ou contrato com mais de uma implementação real. | Classes base "para o futuro". |
-| Inversão de dependência (D) | Dependências entram por parâmetro ou `Depends` do FastAPI (sessão, settings, cliente `httpx`). Nos testes, troca-se pelo SS falso com `respx` e banco em arquivo temporário. | Repositório/`Protocol`/ABC na frente do SQLAlchemy ou do `httpx`: há uma só implementação. |
+| Inversão de dependência (D) | Serviços recebem a sessão e os clientes pelo construtor; as rotas recebem serviços por `Depends`. Nos testes, a configuração é trocada por `dependency_overrides`, o SS falso é o `respx` e o banco é um arquivo temporário. | `Protocol`/ABC na frente de repositório, cliente HTTP ou sessão: há uma só implementação. |
 
 Regras práticas:
-- **Funções antes de classes.** Classe só quando houver estado a guardar (ex.: modelos, Settings).
+- **Funções quando bastam.** Classe quando há dependências a receber (serviços, repositórios, clientes) ou estado a guardar (modelos, Settings).
+- **Repositórios e clientes são classes concretas**, sem interface: cada um tem uma única implementação.
 - **Interface (`Protocol`/ABC) só com justificativa escrita** no PR: pelo menos duas implementações reais
   em uso. Teste não é justificativa (usamos `respx` e SQLite temporário).
 - **Sem camada de repositório**: os serviços usam a sessão SQLAlchemy direto; consultas repetidas viram
@@ -292,7 +316,7 @@ Ack repetido é aceito; ids desconhecidos são ignorados e registrados; resposta
 ## 11. Simulador, Makefile e configuração
 
 Rotas `/sim/*` (tag "Simulador – fora da spec", visíveis no Swagger `/docs`): merchants, leitura do
-cardápio, pedidos, ações do app e status. O `make` chama essas rotas via `python -m oa.cli`.
+cardápio, pedidos, ações do app e status. O `make` chama essas rotas via `python -m app.cli`.
 `MERCHANT=` é opcional quando existe uma única loja; em `make pedido(s)` com várias, uma loja aberta é sorteada e mostrada.
 
 | Comando | Efeito |

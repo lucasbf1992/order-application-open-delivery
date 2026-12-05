@@ -87,7 +87,7 @@ Deixe o `make run` aberto e use outro terminal.
 
 3. **Leia o cardápio** de cada loja: o onboarding já lê; `make cardapio MERCHANT=<id>` força a
    leitura. Sem cardápio válido na spec, os pedidos saem do
-   [cardápio de exemplo](src/oa/data/cardapio_exemplo.json), com ids próprios.
+   [cardápio de exemplo](app/data/cardapio_exemplo.json), com ids próprios.
 
 4. **Gere pedidos** (`make pedido MERCHANT=<id>`) e deixe seu sistema agir (`confirm`, `dispatch`
    etc.). Sem `MERCHANT` e com várias lojas, uma das abertas é sorteada e mostrada.

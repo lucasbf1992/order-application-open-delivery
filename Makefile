@@ -1,15 +1,15 @@
 .PHONY: setup run auto test lint reset merchant cardapio pedido pedidos concluir entregue cancelar aceitar-cancelamento negar-cancelamento status
 
-CLI = uv run python -m oa.cli
+CLI = uv run python -m app.cli
 
 setup:
 	uv sync
 
 run:
-	uv run python -m oa
+	uv run python -m app
 
 auto:
-	OA_AUTO_AVANCO=true uv run python -m oa
+	OA_AUTO_AVANCO=true uv run python -m app
 
 test:
 	uv run pytest -q

@@ -4,15 +4,26 @@ import uuid
 import httpx
 import pytest
 import respx
-
-from oa.config import Settings
-from oa.main import create_app
-from oa.services import order_factory, webhook
+from app.core.config import Settings, get_settings
+from app.main import create_app
+from app.services import order_factory, webhook_service
+from app.services.auto_advance import AutoAdvance
 
 MERCHANT_ID = str(uuid.uuid4())
 MENU_URL = "http://ss.test/v1/merchant"
 WEBHOOK_URL = "http://ss.test/v1/newEvent"
 CREDENTIALS = {"client_id": "hub", "client_secret": "segredo-do-hub"}
+
+
+def settings_of(app):
+    """Configuração usada pela aplicação (a mesma instância que as rotas recebem)."""
+    return app.dependency_overrides[get_settings]()
+
+
+def advancer(app):
+    """Avanço automático com as mesmas peças que o lifespan monta."""
+    state = app.state
+    return AutoAdvance(state.sessions, settings_of(app), state.app_id, state.webhooks)
 
 
 @pytest.fixture
@@ -35,7 +46,7 @@ def menu():
 @pytest.fixture
 def software_service(menu, monkeypatch):
     """Software Service falso."""
-    monkeypatch.setattr(webhook, "RETRY_DELAYS", (0, 0, 0))
+    monkeypatch.setattr(webhook_service, "RETRY_DELAYS", (0, 0, 0))
     with respx.mock(assert_all_called=False) as router:
         router.get(MENU_URL, name="menu").respond(200, json=menu)
         router.post(WEBHOOK_URL, name="webhook").respond(204)
